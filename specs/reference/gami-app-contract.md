@@ -35,6 +35,9 @@ preview feature, which is out of scope.
 | `gprs_file_hash_idx` | `btree (file_hash)` | `gprs.file_hash = $1` |
 | `idx_gprs_memarc_file_id` | `btree (((((data)::jsonb -> 'subject') -> 'metadata') ->> 'memarc_file_id'))` | the **identical** expression, `((((data)::jsonb -> 'subject') -> 'metadata') ->> 'memarc_file_id') = $2`, or the planner falls back to a full scan of `gprs` |
 
+Because `idx_gprs_memarc_file_id` evaluates `data::jsonb` for every row written, `gprs.data` is always
+valid JSON while that index exists: Postgres rejects the insert otherwise (found 2026-10-22, phase 02).
+
 `gprs` is large (bulk imports of up to about a million rows). A lookup that stops using either index is
 a production incident, so phase 02 checks both with `EXPLAIN`.
 

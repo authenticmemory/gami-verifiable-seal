@@ -81,8 +81,8 @@ describe("unknown paths", () => {
   const { app, pool } = appFor(SEAL_DATABASE_URL);
   after(() => pool.end());
 
-  // Later phases add these routes; until then they are not served at all.
-  for (const path of ["/", "/badge.js", "/api/public/badge?hash=abc", "/healthz/extra"]) {
+  // /badge.js arrives in phase 03; until then it is not served at all.
+  for (const path of ["/", "/badge.js", "/api/public/badge/extra", "/healthz/extra"]) {
     it(`GET ${path} is an empty 404`, async () => {
       const res = await app.request(path);
       assert.equal(res.status, 404);

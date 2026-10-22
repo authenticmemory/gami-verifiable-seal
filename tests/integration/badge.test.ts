@@ -1,0 +1,318 @@
+// GET /api/public/badge end to end against the compose Postgres, through the service's read-only pool
+// (specs/02-lookup-api; validation A6–A29). Every row is created and removed by this file.
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { createApp } from "../../src/app.js";
+import { loadConfig } from "../../src/config.js";
+import { createPool, type Pool } from "../../src/db.js";
+import type { Level } from "../../src/log.js";
+import { recordQuery } from "../../src/lib/records.js";
+import { SEAL_DATABASE_URL, withHostPort } from "../support/env.js";
+import { Fixtures, randomFileId, randomHash } from "../support/fixtures.js";
+import { startTcpProxy } from "../support/tcp-proxy.js";
+
+const SITE = "https://collection.museum-test.example";
+const OTHER = "https://copied-tag.example";
+
+const fx = new Fixtures();
+const pools: Pool[] = [];
+const statuses: number[] = []; // every badge response in this file, for A29
+
+after(async () => {
+  await fx.cleanup();
+  await Promise.all(pools.map((p) => p.end()));
+  // A29: no request to the badge route in this whole file answered 404 or 500.
+  assert.ok(statuses.length > 30);
+  assert.deepEqual(statuses.filter((s) => s === 404 || s >= 500), []);
+});
+
+interface Harness {
+  get(query: string, origin?: string | null): Promise<Response>;
+  logs: Array<{ level: Level; msg: string; fields: Record<string, unknown> }>;
+  advance(ms: number): void;
+}
+
+function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_URL): Harness {
+  let now = 1_700_000_000_000;
+  const logs: Harness["logs"] = [];
+  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "production", EMBED_ALLOW_LOCALHOST: "false", ...env });
+  const pool = createPool(databaseUrl, () => {});
+  pools.push(pool);
+  const app = createApp({
+    config,
+    pool,
+    logger: (level, msg, fields = {}) => { logs.push({ level, msg, fields }); },
+    clock: () => now,
+  });
+  return {
+    logs,
+    advance: (ms) => { now += ms; },
+    async get(query, origin = SITE) {
+      const res = await app.request(`/api/public/badge?${query}`, { headers: origin === null ? {} : { origin } });
+      statuses.push(res.status);
+      return res;
+    },
+  };
+}
+
+/** Status, exact body, and the three headers every answer carries (specs/testing.md rule 6). */
+async function expectAnswer(res: Response, want: { status: number; body?: unknown; acao: string; cache: string }) {
+  assert.equal(res.status, want.status);
+  assert.equal(res.headers.get("access-control-allow-origin"), want.acao);
+  assert.equal(res.headers.get("vary"), "Origin");
+  assert.equal(res.headers.get("cache-control"), want.cache);
+  const text = await res.text();
+  if (want.body === undefined) assert.equal(text, "", "empty body");
+  else assert.deepEqual(JSON.parse(text), want.body);
+}
+
+const seal = (hash: string, origin = SITE) => ({ status: 200, body: { hash }, acao: origin, cache: "no-store" });
+const noSeal = (origin = SITE) => ({ status: 204, acao: origin, cache: "no-store" });
+const BAD_REQUEST = { error: "Provide a valid hash and/or file_id" };
+
+let siteInst: number;
+let otherInst: number;
+let noListInst: number;
+before(async () => {
+  siteInst = await fx.institution(["museum-test.example", "*.museum-test.example"]);
+  otherInst = await fx.institution(["co-archive-test.example"]);
+  noListInst = await fx.institution(null);
+});
+
+describe("input (R1–R4)", () => {
+  const h = harness();
+
+  for (const [name, query] of [
+    ["no keys", ""],
+    ["an invalid hash", "hash=sha256:xyz"],
+    ["a 101-character file id", `file_id=${"x".repeat(101)}`],
+    ["archival_id alone", "archival_id=A-1"],
+  ]) {
+    it(`${name} → 400 with the public hour-long cache`, async () => {
+      await expectAnswer(await h.get(query!), { status: 400, body: BAD_REQUEST, acao: SITE, cache: "public, max-age=3600" });
+    });
+  }
+
+  it("accepts the hash without its prefix, upper-case", async () => {
+    const hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash });
+    await expectAnswer(await h.get(`hash=${hash.slice(7).toUpperCase()}`), seal(hash));
+  });
+});
+
+describe("validity (R7–R10)", () => {
+  const h = harness();
+
+  for (const status of ["signed", "stamped", "upgraded"]) {
+    it(`a ${status} record shows the seal`, async () => {
+      const hash = randomHash();
+      await fx.record({ institutionId: siteInst, hash, status });
+      await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
+    });
+  }
+
+  it("an unsigned record does not", async () => {
+    const hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash, status: "unsigned" });
+    await expectAnswer(await h.get(`hash=${hash}`), noSeal());
+  });
+
+  it("an unknown hash does not", async () => {
+    await expectAnswer(await h.get(`hash=${randomHash()}`), noSeal());
+  });
+
+  it("a record whose stored hash disagrees with its row does not, and is logged by id only", async () => {
+    const hash = randomHash();
+    const id = await fx.record({ institutionId: siteInst, hash, subjectHash: randomHash() });
+    await expectAnswer(await h.get(`hash=${hash}`), noSeal());
+    const warn = h.logs.find((l) => l.level === "warn" && l.fields.id === id);
+    assert.ok(warn, "warned");
+    assert.deepEqual(Object.keys(warn.fields).sort(), ["id", "reason"]);
+  });
+
+  // Invalid JSON cannot reach gprs at all: gami-app's file-id index evaluates data::jsonb on insert.
+  // So the inconsistent row here is valid JSON missing its subject (unit tests cover invalid JSON).
+  it("an inconsistent row does not hide a valid one for the same hash", async () => {
+    const hash = randomHash();
+    await fx.record({ institutionId: otherInst, hash, rawData: JSON.stringify({ proof: { created: "2025-01-01T00:00:00Z" } }) });
+    await fx.record({ institutionId: siteInst, hash });
+    await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
+  });
+
+  it("a file id alone answers with the record's hash", async () => {
+    const hash = randomHash();
+    const fileId = randomFileId();
+    await fx.record({ institutionId: siteInst, hash, fileId });
+    await expectAnswer(await h.get(`file_id=${encodeURIComponent(fileId)}`), seal(hash));
+  });
+
+  it("a hash and a file id of different records → no seal", async () => {
+    const a = randomHash();
+    const fileId = randomFileId();
+    await fx.record({ institutionId: siteInst, hash: a });
+    await fx.record({ institutionId: siteInst, hash: randomHash(), fileId });
+    await expectAnswer(await h.get(`hash=${a}&file_id=${fileId}`), noSeal());
+  });
+
+  it("a hash and file id of the same record → the seal", async () => {
+    const hash = randomHash();
+    const fileId = randomFileId();
+    await fx.record({ institutionId: siteInst, hash, fileId });
+    await expectAnswer(await h.get(`hash=${hash}&file_id=${fileId}`), seal(hash));
+  });
+
+  it("a file id on two hashes answers with the earliest, and only its institutions' websites count", async () => {
+    const early = randomHash();
+    const late = randomHash();
+    const fileId = randomFileId();
+    await fx.record({ institutionId: otherInst, hash: late, fileId, created: "2026-06-01T00:00:00Z" });
+    await fx.record({ institutionId: siteInst, hash: early, fileId, created: "2026-01-01T00:00:00Z" });
+    await expectAnswer(await h.get(`file_id=${fileId}`), seal(early));
+    // otherInst's website belongs to the later import only, so it does not show this seal.
+    await expectAnswer(await h.get(`file_id=${fileId}`, "https://co-archive-test.example"), noSeal("https://co-archive-test.example"));
+  });
+});
+
+describe("website check (R11–R13)", () => {
+  const h = harness();
+  let hash: string;
+  before(async () => {
+    hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash });
+  });
+
+  it("the listed site, its www form and a wildcard subdomain show it", async () => {
+    for (const origin of ["https://museum-test.example", "https://www.museum-test.example", SITE, "http://museum-test.example"]) {
+      await expectAnswer(await h.get(`hash=${hash}`, origin), seal(hash, origin));
+    }
+  });
+
+  it("another site does not, even right after a cache hit for the listed one", async () => {
+    await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
+    await expectAnswer(await h.get(`hash=${hash}`, OTHER), noSeal(OTHER));
+    await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
+  });
+
+  it("missing, null and file: origins do not; CORS falls back to *", async () => {
+    await expectAnswer(await h.get(`hash=${hash}`, null), noSeal("*"));
+    await expectAnswer(await h.get(`hash=${hash}`, "null"), noSeal("*"));
+    await expectAnswer(await h.get(`hash=${hash}`, "file://"), noSeal("file://"));
+  });
+
+  it("an institution with NULL or an empty list shows its seal nowhere", async () => {
+    const a = randomHash();
+    await fx.record({ institutionId: noListInst, hash: a });
+    await expectAnswer(await h.get(`hash=${a}`), noSeal());
+    const emptyInst = await fx.institution([]);
+    const b = randomHash();
+    await fx.record({ institutionId: emptyInst, hash: b });
+    await expectAnswer(await h.get(`hash=${b}`), noSeal());
+  });
+
+  it("two institutions on one hash: either one's website shows it", async () => {
+    const shared = randomHash();
+    await fx.record({ institutionId: siteInst, hash: shared, created: "2026-01-01T00:00:00Z" });
+    await fx.record({ institutionId: otherInst, hash: shared, created: "2026-02-01T00:00:00Z" });
+    await expectAnswer(await h.get(`hash=${shared}`), seal(shared));
+    await expectAnswer(await h.get(`hash=${shared}`, "https://co-archive-test.example"), seal(shared, "https://co-archive-test.example"));
+  });
+
+  it("localhost passes only with EMBED_ALLOW_LOCALHOST=true in production", async () => {
+    const local = "http://localhost:8080";
+    await expectAnswer(await h.get(`hash=${hash}`, local), noSeal(local));
+    const allowed = harness({ EMBED_ALLOW_LOCALHOST: "true" });
+    await expectAnswer(await allowed.get(`hash=${hash}`, local), seal(hash, local));
+  });
+
+  it("localhost passes outside production without the flag", async () => {
+    const dev = harness({ NODE_ENV: "development" });
+    await expectAnswer(await dev.get(`hash=${hash}`, "http://127.0.0.1:5500"), seal(hash, "http://127.0.0.1:5500"));
+  });
+});
+
+describe("cache (R18)", () => {
+  it("a website list change shows after the 60 s TTL, not before", async () => {
+    const h = harness();
+    const inst = await fx.institution(["before-test.example"]);
+    const hash = randomHash();
+    await fx.record({ institutionId: inst, hash });
+    const after = "https://after-test.example";
+
+    await expectAnswer(await h.get(`hash=${hash}`, after), noSeal(after));
+    await fx.setDomains(inst, ["after-test.example"]);
+    h.advance(59_000);
+    await expectAnswer(await h.get(`hash=${hash}`, after), noSeal(after));
+    h.advance(1_000);
+    await expectAnswer(await h.get(`hash=${hash}`, after), seal(hash, after));
+  });
+
+  it("a record that appears is found after the negative TTL", async () => {
+    const h = harness();
+    const hash = randomHash();
+    await expectAnswer(await h.get(`hash=${hash}`), noSeal());
+    await fx.record({ institutionId: siteInst, hash });
+    await expectAnswer(await h.get(`hash=${hash}`), noSeal());
+    h.advance(60_000);
+    await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
+  });
+});
+
+describe("failures (R14, R16)", () => {
+  it("database gone → silent 204 no-store, logged; the failure is not cached", async () => {
+    const db = new URL(SEAL_DATABASE_URL);
+    const proxy = await startTcpProxy(db.hostname, Number(db.port || 5432));
+    const h = harness({}, withHostPort(SEAL_DATABASE_URL, "127.0.0.1", proxy.port));
+    const hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash });
+    try {
+      await proxy.down();
+      await expectAnswer(await h.get(`hash=${hash}`), noSeal());
+      assert.ok(h.logs.some((l) => l.level === "error" && l.msg === "seal lookup failed"));
+
+      await proxy.up();
+      await expectAnswer(await h.get(`hash=${hash}`), seal(hash)); // no clock advance: not cached
+    } finally {
+      await proxy.close();
+    }
+  });
+});
+
+describe("rate limit (R17)", () => {
+  it("the 121st request in a minute is 429; the next window is open again", async () => {
+    const h = harness();
+    const hash = randomHash();
+    for (let i = 0; i < 120; i++) {
+      const res = await h.get(`hash=${hash}`);
+      assert.equal(res.status, 204, `request ${i + 1}`);
+    }
+    await expectAnswer(await h.get(`hash=${hash}`), { status: 429, body: { error: "Too many requests" }, acao: SITE, cache: "no-store" });
+    h.advance(60_000);
+    assert.equal((await h.get(`hash=${hash}`)).status, 204);
+  });
+});
+
+describe("indexes (R5)", () => {
+  // The planner may legitimately prefer a scan on a tiny table; with scans disabled, a plan that still
+  // scans means the index CANNOT serve the query (for example, the file-id expression drifted).
+  async function plan(keys: { hash?: string; fileId?: string }): Promise<string> {
+    const q = recordQuery(keys)!;
+    const client = await fx.owner.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SET LOCAL enable_seqscan = off");
+      const { rows } = await client.query<{ "QUERY PLAN": string }>(`EXPLAIN ${q.text}`, q.values);
+      return rows.map((r) => r["QUERY PLAN"]).join("\n");
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  }
+
+  it("lookup by hash uses gprs_file_hash_idx", async () => {
+    assert.match(await plan({ hash: randomHash() }), /gprs_file_hash_idx/);
+  });
+
+  it("lookup by file id uses idx_gprs_memarc_file_id", async () => {
+    assert.match(await plan({ fileId: randomFileId() }), /idx_gprs_memarc_file_id/);
+  });
+});

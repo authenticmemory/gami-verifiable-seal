@@ -72,5 +72,5 @@ Inherited from gami-app's `tech-stack.md`, where each was learnt the hard way:
 | `PORT` | no | `3000` | Listen port inside the container |
 | `VERIFIER_BASE_URL` | yes (phase 03) | none | Origin of the public verifier, e.g. `https://verify.authenticmemory.org` |
 | `EMBED_ALLOW_LOCALHOST` | no | `false` | Let `localhost` / `127.0.0.1` / `[::1]` pages show the seal, for local testing only |
-| `TRUST_PROXY` | no | `false` | Take the client IP from `X-Forwarded-For` (set only behind our reverse proxy) |
+| `TRUST_PROXY` | no | `false` | Take the client IP from `CF-Connecting-IP`, then the rightmost `X-Forwarded-For` (set only behind Cloudflare + Caddy) |
 | `NODE_ENV` | no | `production` in the image | `development` also allows localhost origins, as in gami-app |

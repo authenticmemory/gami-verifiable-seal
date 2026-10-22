@@ -65,7 +65,9 @@ and a file id that belong to different records match nothing, and the answer is 
 3. `data` parses as JSON and its `subject.file_hash`, normalised, equals that value.
 
 A row failing (2) or (3) is skipped and logged at `warn` with its `id` only, because it means the
-database disagrees with itself and an operator should look.
+database disagrees with itself and an operator should look. (A `data` that is not JSON at all cannot
+actually be stored while gami-app's file-id index exists, because the index evaluates `data::jsonb` on
+every insert; the check stays because the index is gami-app's to drop.)
 
 **R8 — The earliest valid record decides.** Among valid rows, the one with the earliest
 `proof.created` wins (falling back to `created_at` when that is missing or unparseable; ties broken by
@@ -125,10 +127,18 @@ request is a simple `GET` with no credentials or custom headers, so there is no 
 ### Abuse limits
 
 **R17 — 120 requests per minute per client IP.** Checked before parsing. Fixed one-minute windows in
-process memory, with expired entries swept so memory stays bounded. The client IP is the socket's
-remote address; with `TRUST_PROXY=true` it is the **rightmost** `X-Forwarded-For` entry, the one our
-own reverse proxy appended (leftmost entries are whatever the client sent). No IP at all shares one
-`anon` bucket.
+process memory, with expired entries swept so memory stays bounded. The client IP is:
+- with `TRUST_PROXY=false`: the socket's remote address; forwarded headers are ignored, since a client
+  can write anything into them;
+- with `TRUST_PROXY=true` (production): `CF-Connecting-IP`, then the **rightmost** `X-Forwarded-For`
+  entry, then the socket address.
+
+Production sits behind Cloudflare, and the server accepts port 443 only from Cloudflare's ranges
+(gami-app's `client-ip.ts`, read 2026-10-22). Behind Cloudflare and Caddy the rightmost forwarded entry
+is a Cloudflare edge address, so keying on it would put every visitor of one Cloudflare location into
+one bucket. `CF-Connecting-IP` is the visitor, as gami-app already uses it. Amended 2026-10-22 during
+the build; the first draft said rightmost `X-Forwarded-For` only. No IP at all shares one `anon`
+bucket.
 
 **R18 — In-process cache.** Keyed by the normalised `[hash, file_id]` pair. Holds `{ hash | null,
 embedDomains }`. Positive and negative entries both live **60 seconds**

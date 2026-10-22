@@ -7,8 +7,8 @@ writes to it.
 Start with [`specs/README.md`](specs/README.md): the mission, the stack, the roadmap, and one folder per
 phase (`plan.md`, `requirements.md`, `validation.md`).
 
-**Status:** phase 01 (foundation) — the service boots, connects read-only and answers `/healthz`. The
-seal lookup (phase 02) and `badge.js` (phase 03) are not built yet.
+**Status:** phase 02 (lookup API) — `/healthz` and `GET /api/public/badge` work. `badge.js` (phase 03)
+is not built yet.
 
 ## Run it with Docker
 
@@ -25,6 +25,16 @@ curl -i http://127.0.0.1:3100/healthz
 ```
 
 `200 {"status":"ok"}` when the database is reachable, `503 {"status":"unavailable"}` when not.
+
+Ask for a seal the way a page would. The sample data lists `memorial-archives.example` and
+`*.museum.example` for record `sha256:aaaa…`:
+
+```bash
+curl -i -H "Origin: https://memorial-archives.example" "http://127.0.0.1:3100/api/public/badge?hash=$(printf 'a%.0s' $(seq 64))"
+```
+
+`200 {"hash":"sha256:…"}` means the seal shows; `204` (empty) means it does not. Try another origin,
+`file_id=FILE-1001`, or the hashes described in `db/02-fixture-seed.sql`.
 
 To start from an empty database again (the `db/` scripts only run on a fresh volume):
 
@@ -51,7 +61,7 @@ Environment variables only. The service refuses to start, naming the variable, i
 | `DATABASE_URL` | yes | | Postgres connection string. Use the read-only role. |
 | `PORT` | no | `3000` | Listen port |
 | `EMBED_ALLOW_LOCALHOST` | no | `false` | Let `localhost` pages show the seal. Local testing only. |
-| `TRUST_PROXY` | no | `false` | Take the client IP from `X-Forwarded-For`. Only behind our reverse proxy. |
+| `TRUST_PROXY` | no | `false` | Take the client IP from `CF-Connecting-IP`, then the rightmost `X-Forwarded-For`. Only behind Cloudflare + Caddy. |
 | `NODE_ENV` | no | `production` | Anything else also allows localhost pages. |
 
 `VERIFIER_BASE_URL` becomes required in phase 03.
@@ -74,7 +84,7 @@ role (only to create and delete their own fixtures). Override with `SEAL_DATABAS
 ## Layout
 
 ```
-src/            server.ts (entry, signals) · app.ts · config.ts · db.ts · log.ts · routes/
+src/            server.ts (entry, signals) · app.ts · config.ts · db.ts · log.ts · routes/ · lib/ (seal rules)
 tests/          unit/ · integration/ · support/
 db/             LOCAL FIXTURE ONLY: schema copy, sample data, read-only role
 specs/          the contract this code is built against

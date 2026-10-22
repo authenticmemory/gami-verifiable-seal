@@ -3,18 +3,23 @@ import { Hono } from "hono";
 import type { Config } from "./config.js";
 import type { Pool } from "./db.js";
 import { errorFields, requestLog, type Logger } from "./log.js";
+import type { Clock } from "./lib/cache.js";
+import { badgeRoutes } from "./routes/badge.js";
 import { healthRoutes } from "./routes/health.js";
 
 export interface AppDeps {
   config: Config;
   pool: Pool;
   logger: Logger;
+  /** Time source for the seal cache and rate limiter; tests pass a fake one. */
+  clock?: Clock;
 }
 
-export function createApp({ pool, logger }: AppDeps): Hono {
+export function createApp({ config, pool, logger, clock }: AppDeps): Hono {
   const app = new Hono();
   app.use(requestLog(logger));
   app.route("/", healthRoutes(pool));
+  app.route("/", badgeRoutes({ config, pool, logger, ...(clock ? { clock } : {}) }));
 
   // Unknown paths: an empty 404, no framework page.
   app.notFound((c) => c.body(null, 404));

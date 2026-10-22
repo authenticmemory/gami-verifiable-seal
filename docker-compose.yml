@@ -1,0 +1,47 @@
+# Local stack: the seal service and a DISPOSABLE Postgres holding a copy of the part of gami-app's
+# schema the service reads, plus sample data (db/). Never point this at a real database.
+#
+#   docker compose up --build
+#   curl http://127.0.0.1:3100/healthz
+#
+# Production uses docker-compose.prod.yml (phase 03), with no Postgres of its own.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: seal_owner
+      POSTGRES_PASSWORD: seal-local-owner
+      POSTGRES_DB: gami
+      # Password for the read-only role created by db/03-readonly-role.sh.
+      SEAL_RO_PASSWORD: seal-local-ro
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro
+    ports:
+      # Loopback only. 55432 so it never collides with gami-app's own local Postgres.
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seal_owner -d gami"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seal:
+    build: .
+    environment:
+      # The read-only role, as in production.
+      DATABASE_URL: postgres://gami_seal_ro:seal-local-ro@postgres:5432/gami
+      PORT: "3000"
+      EMBED_ALLOW_LOCALHOST: "true"
+      TRUST_PROXY: "false"
+    ports:
+      - "127.0.0.1:3100:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

@@ -41,7 +41,7 @@ Committed one group at a time.
      routes/health.ts /healthz (R6)
    tests/unit/
    tests/integration/
-   db/fixture-schema.sql, db/fixture-seed.sql, db/init-roles.sh
+   db/01-fixture-schema.sql, db/02-fixture-seed.sql, db/03-readonly-role.sh
    ```
 
 ### 2. Config

@@ -70,10 +70,12 @@ runtime stage. Runs as a non-root user. `NODE_ENV=production`. A `HEALTHCHECK` c
 without adding curl or wget to the image (a Node one-liner).
 
 **R11 — Local stack in one command.** `docker compose up` starts the service and a disposable
-`postgres:18-alpine`. Postgres is initialised from `db/fixture-schema.sql` (only the tables, columns
-and indexes in the contract file, with a header saying it is a copy of gami-app's shape, not a
-migration) and `db/fixture-seed.sql` (sample institutions and records covering the phase 02 cases).
-The service connects to it as a read-only role created by the init script, exactly as in production.
+`postgres:18-alpine`. Postgres is initialised from `db/01-fixture-schema.sql` (the tables, columns and
+indexes in the contract file, plus a few columns outside it so the grants can be shown to refuse
+them, with a header saying it is a copy of gami-app's shape, not a migration),
+`db/02-fixture-seed.sql` (sample institutions and records for trying the service by hand) and
+`db/03-readonly-role.sh` (the read-only role with the contract's column grants). The service connects
+as that role, exactly as in production.
 
 **R12 — Dependencies are pinned and few.** Runtime: `hono`, `@hono/node-server`, `pg`. Dev:
 `typescript`, `tsx`, `@types/node`, `@types/pg`. Exact versions, lockfile committed, recorded in

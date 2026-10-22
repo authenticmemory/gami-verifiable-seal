@@ -1,7 +1,7 @@
 # Tech stack
 
-Decided 2026-10-22. Exact versions are recorded here when phase 01 installs them; until then this file
-states the choice and the rules, not numbers.
+Decided 2026-10-22. Versions installed in phase 01 on 2026-10-22, each the newest release at least two
+weeks old at that date (a release younger than that has had no time to be noticed if it is bad).
 
 ## Shape
 
@@ -27,9 +27,20 @@ tables that gami-app owns (see [`reference/gami-app-contract.md`](reference/gami
 | Tests | `node:test` + `tsx`, the same runner gami-app uses |
 | Container | Multi-stage Docker image on `node:22-alpine`, non-root |
 
-The full runtime dependency list is three packages: `hono`, `@hono/node-server`, `pg`. Dev
-dependencies: `typescript`, `tsx`, `@types/node`, `@types/pg`. Config validation and logging are
-hand-written; they are each a few dozen lines and not worth a dependency.
+The full runtime dependency list is three packages. Exact pins, from `package.json`:
+
+| Package | Version | Kind |
+|---|---|---|
+| `hono` | 4.13.13 | runtime |
+| `@hono/node-server` | 2.1.3 | runtime |
+| `pg` | 8.23.1 | runtime |
+| `typescript` | 6.0.3 (same major as gami-app; 7.0 was one day old) | dev |
+| `tsx` | 4.23.15 | dev |
+| `@types/node` | 22.20.5 (matches the Node 22 runtime) | dev |
+| `@types/pg` | 8.23.1 | dev |
+
+Config validation and logging are hand-written; they are each a few dozen lines and not worth a
+dependency.
 
 ## Constraints on dependencies
 

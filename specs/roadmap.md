@@ -21,7 +21,7 @@ has been removed from gami-app yet; until the cut-over, both copies exist.
 
 | # | Phase | Ends with | Status |
 |---|---|---|---|
-| 01 | **Foundation** | A Docker image that boots, refuses bad config, connects read-only, and answers `/healthz` | specified |
+| 01 | **Foundation** | A Docker image that boots, refuses bad config, connects read-only, and answers `/healthz` | built 2026-10-22, on `feat/01-foundation` |
 | 02 | **Lookup API** | `GET /api/public/badge` answers by the same rules as gami-app, with the DB-status validity rule | specified |
 | 03 | **Badge & delivery** | `badge.js` with en/de served from here renders the seal on an allowed site; production compose and deploy notes | specified |
 | — | **▸ Ready for cut-over** | 01–03: the service can replace gami-app's seal for new embeds | |

@@ -1,6 +1,6 @@
-// GET /api/public/badge?hash=<sha256 hex | sha256:hex>&file_id=<id>   (specs/02-lookup-api)
+// GET /api/public/badge?hash=<sha256 hex | sha256:hex>   (specs/02-lookup-api)
 //
-// Answers 200 {"hash":"sha256:<hex>"} only when a published record exists for the keys AND the asking
+// Answers 200 {"hash":"sha256:<hex>"} only when a published record exists for the hash AND the asking
 // page's website is on that record's institutions' list. Everything else is a silent 204: the page
 // never learns whether the record is missing, unpublished, refused for its website, or whether we
 // failed, because a reason would let anyone probe which hashes exist and which websites are listed.
@@ -13,7 +13,7 @@ import type { Pool } from "../db.js";
 import { errorFields, type Logger } from "../log.js";
 import { TtlCache, type Clock } from "../lib/cache.js";
 import { embedOriginAllowed } from "../lib/origin.js";
-import { parseBadgeQuery, type EmbedKeys } from "../lib/query.js";
+import { parseBadgeQuery } from "../lib/query.js";
 import { clientIp, FixedWindowLimiter } from "../lib/rate-limit.js";
 import { findRecordRows } from "../lib/records.js";
 import { decide, type SealAnswer } from "../lib/validity.js";
@@ -35,15 +35,15 @@ export interface BadgeDeps {
 export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDeps): Hono {
   // Positive and negative answers both live 60 s: no hook from gami-app can clear this cache, so an
   // operator's list change or a record's status change shows within a minute (R18). Negative entries
-  // make a flood of invented keys cost one query per key per minute.
+  // make a flood of invented hashes cost one query per hash per TTL.
   const cache = new TtlCache<{ answer: SealAnswer | null; fetchedAt: number }>(CACHE_TTL_MS, CACHE_MAX, clock);
   const limiter = new FixedWindowLimiter(RATE_LIMIT, RATE_WINDOW_MS, clock);
 
-  async function fetchAnswer(key: string, keys: EmbedKeys): Promise<SealAnswer | null> {
-    const rows = await findRecordRows(pool, keys);
+  async function fetchAnswer(hash: string): Promise<SealAnswer | null> {
+    const rows = await findRecordRows(pool, hash);
     const answer = decide(rows, (id, reason) => logger("warn", "inconsistent record row skipped", { id, reason }));
     // Only reached when the lookup succeeded: a failure is never cached (R16).
-    cache.set(key, { answer, fetchedAt: clock() });
+    cache.set(hash, { answer, fetchedAt: clock() });
     return answer;
   }
 
@@ -51,14 +51,13 @@ export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDep
    * The seal answer for this page, or null for "show nothing". The website check runs on every request,
    * cache hit or not: who is asking changes, the record does not.
    */
-  async function sealFor(keys: EmbedKeys, origin: string | null): Promise<SealAnswer | null> {
+  async function sealFor(hash: string, origin: string | null): Promise<SealAnswer | null> {
     const allowed = (a: SealAnswer | null): a is SealAnswer =>
       a !== null && embedOriginAllowed(origin, a.embedDomains);
 
-    const key = JSON.stringify([keys.hash ?? "", keys.fileId ?? ""]);
-    const hit = cache.get(key);
+    const hit = cache.get(hash);
     if (hit === undefined) {
-      const answer = await fetchAnswer(key, keys);
+      const answer = await fetchAnswer(hash);
       return allowed(answer) ? answer : null;
     }
     if (allowed(hit.answer)) return hit.answer;
@@ -69,8 +68,8 @@ export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDep
     // request into a query and keep emptying the listed site's cache. A cached "no record" is not about
     // websites and keeps its full TTL.
     if (hit.answer === null || clock() - hit.fetchedAt < RECHECK_MS) return null;
-    cache.delete(key);
-    const fresh = await fetchAnswer(key, keys);
+    cache.delete(hash);
+    const fresh = await fetchAnswer(hash);
     return allowed(fresh) ? fresh : null;
   }
 
@@ -90,16 +89,16 @@ export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDep
       return c.json({ error: "Too many requests" }, 429, headers(origin, "no-store"));
     }
     
-    const keys = parseBadgeQuery(new URL(c.req.url).searchParams);
-    console.log("Parsed keys => ", keys, " Origin => ",origin); // Debugging line to log the parsed keys
-    if (!keys) {
+    const hash = parseBadgeQuery(new URL(c.req.url).searchParams);
+    console.log("Parsed hash => ", hash, " Origin => ",origin); // Debugging line to log the parsed hash
+    if (!hash) {
       // About the request's shape, never about a record; the URL never changes meaning, so it caches.
-      return c.json({ error: "Provide a valid hash and/or file_id" }, 400, headers(origin, "public, max-age=3600"));
+      return c.json({ error: "Provide a valid hash" }, 400, headers(origin, "public, max-age=3600"));
     }
     
     let answer: SealAnswer | null;
     try {
-      answer = await sealFor(keys, origin);
+      answer = await sealFor(hash, origin);
     } catch (e) {
       // Database down or slow, or a bug: not an answer about the record. Silent on the page, loud here.
       logger("error", "seal lookup failed", errorFields(e));

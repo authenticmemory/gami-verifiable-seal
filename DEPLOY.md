@@ -124,7 +124,7 @@ silently).
         async></script>
 ```
 
-Place it directly under the image or video; the seal appears right after the tag. `data-file-id`
-works instead of, or together with, `data-hash`. `data-lang="de"` shows German. Tags that point at the
+Place it directly under the image or video; the seal appears right after the tag. `data-hash` is
+required and is the only lookup key. `data-lang="de"` shows German. Tags that point at the
 old `https://verify.authenticmemory.org/badge.js` keep working only while gami-app still serves its
 own copy (roadmap open question 2).

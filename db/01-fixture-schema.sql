@@ -5,8 +5,8 @@
 -- gami-app owns the real tables; this service never creates or alters them anywhere else.
 -- If gami-app changes any of this, update specs/reference/gami-app-contract.md and this file together.
 --
--- A few columns outside the contract (institutions.name, preview_hosts, gprs.filename) are kept so the
--- read-only role's column grants can be shown to refuse them.
+-- A few columns outside the contract (institutions.name, preview_hosts, gprs.filename, gprs.created_at)
+-- are kept so the read-only role's column grants can be shown to refuse them.
 
 CREATE TABLE institutions (
   id             serial PRIMARY KEY,
@@ -28,6 +28,3 @@ CREATE TABLE gprs (
 );
 
 CREATE INDEX gprs_file_hash_idx ON gprs (file_hash);
--- Must stay byte-for-byte gami-app's expression; the seal's file-id query uses the same one.
-CREATE INDEX idx_gprs_memarc_file_id
-  ON gprs (((((data)::jsonb -> 'subject') -> 'metadata') ->> 'memarc_file_id'));

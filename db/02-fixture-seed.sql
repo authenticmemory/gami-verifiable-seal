@@ -10,21 +10,21 @@ INSERT INTO institutions (id, name, embed_domains) VALUES
 SELECT setval('institutions_id_seq', 3);
 
 -- Builds a minimal GPR document as text, with the fields the seal reads.
-CREATE FUNCTION pg_temp.gpr(rec_id text, hash text, created text, metadata jsonb DEFAULT '{}')
+CREATE FUNCTION pg_temp.gpr(rec_id text, hash text, created text)
 RETURNS text LANGUAGE sql AS $$
   SELECT jsonb_build_object(
     'id', rec_id,
-    'subject', jsonb_build_object('file_hash', hash, 'filename', 'fixture.jpg', 'metadata', metadata),
+    'subject', jsonb_build_object('file_hash', hash, 'filename', 'fixture.jpg', 'metadata', '{}'::jsonb),
     'proof', jsonb_build_object('created', created, 'key_id', 'did:web:fixture.example#key-1')
   )::text
 $$;
 
 INSERT INTO gprs (id, institution_id, status, file_hash, created_at, data) VALUES
-  -- a: stamped, has a file id, institution 1
+  -- a: stamped, institution 1
   ('urn:uuid:00000000-0000-4000-8000-00000000000a', 1, 'stamped',
    'sha256:' || repeat('a', 64), '2026-01-10T10:00:00Z',
    pg_temp.gpr('urn:uuid:00000000-0000-4000-8000-00000000000a', 'sha256:' || repeat('a', 64),
-               '2026-01-10T10:00:00Z', '{"memarc_file_id": "FILE-1001"}')),
+               '2026-01-10T10:00:00Z')),
   -- b: signed (Bitcoin confirmation pending)
   ('urn:uuid:00000000-0000-4000-8000-00000000000b', 1, 'signed',
    'sha256:' || repeat('b', 64), '2026-01-11T10:00:00Z',

@@ -9,7 +9,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
 CREATE ROLE gami_seal_ro LOGIN PASSWORD :'ro_password';
 GRANT CONNECT ON DATABASE :"db_name" TO gami_seal_ro;
 GRANT USAGE ON SCHEMA public TO gami_seal_ro;
-GRANT SELECT (id, institution_id, data, status, file_hash, created_at) ON gprs TO gami_seal_ro;
+GRANT SELECT (id, institution_id, data, status, file_hash) ON gprs TO gami_seal_ro;
 GRANT SELECT (id, embed_domains) ON institutions TO gami_seal_ro;
 ALTER ROLE gami_seal_ro SET default_transaction_read_only = on;
 SQL

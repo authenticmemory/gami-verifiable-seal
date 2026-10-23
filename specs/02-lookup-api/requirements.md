@@ -1,12 +1,17 @@
 # Phase 02 — Lookup API: requirements
 
-**Ends with:** `GET /api/public/badge?hash=&file_id=` answers `200 {"hash":"sha256:<hex>"}` exactly when
-a published record exists for the keys and the asking website is on that record's institutions'
+**Ends with:** `GET /api/public/badge?hash=` answers `200 {"hash":"sha256:<hex>"}` exactly when
+a published record exists for the hash and the asking website is on that record's institutions'
 website list; otherwise `204`. Same status codes, headers and website rules as gami-app's route at
 `ff7ff3e`, with the validity rule changed to trust the database status.
 
 Scope set on 2026-10-22: database read only, validity from the status column, keep the website
 allowlist read-only, no cache-clear hook. Evidence in [`validation.md`](validation.md).
+
+**Amended 2026-10-23 (owner's decision): the file hash is the only lookup key.** `file_id` (and the
+`data-file-id` embed attribute) were removed, together with the file-id index expression and
+the earliest-record ordering that only existed to choose between hashes one file id could match. R3,
+R6 and R8 are kept as numbers and marked removed, so references to the others stay valid.
 
 ---
 
@@ -31,30 +36,26 @@ request; the record does not. So the cache holds the record's answer and its web
 
 ### Input
 
-**R1 — Query keys.** `hash` and `file_id`; at least one must be present after trimming. Other
-parameters are ignored, including `archival_id` (removed by product decision). A repeated parameter
-uses its first value.
+**R1 — The query key is `hash`.** It must be present. Every other parameter is ignored, including
+`file_id` and `archival_id`: neither is a lookup key, so a request carrying only one of them has no
+key (R4). A repeated parameter uses its first value.
 
 **R2 — `hash` is normalised.** Trimmed, lowercased, optional `sha256:` prefix removed, then it must be
 exactly 64 hex characters. Stored and compared as `sha256:<hex>`. Anything else is a `400`.
 
-**R3 — `file_id` is bounded.** Trimmed; at most 100 characters; otherwise a `400`. Compared exactly
-(case-sensitive), as stored.
+**R3 — Removed 2026-10-23** (it bounded `file_id`, which is no longer read).
 
-**R4 — Malformed input is a `400`.** Neither key present, an invalid hash, or an over-long file id:
-`400` with `{"error":"Provide a valid hash and/or file_id"}` and `Cache-Control: public, max-age=3600`.
+**R4 — Malformed input is a `400`.** A missing, empty or invalid hash: `400` with
+`{"error":"Provide a valid hash"}` and `Cache-Control: public, max-age=3600`.
 This is the only answer with a reason, and it is about the request's shape, not about any record.
 
 ### Lookup
 
 **R5 — One parameterised query.** Join `gprs` to `institutions` on `institution_id`, filter by
-`gprs.file_hash = $hash` and/or the file-id expression, combined with `AND` when both are given.
-Values are always bind parameters. The file-id expression is byte-for-byte the indexed one in
-[`reference/gami-app-contract.md`](../reference/gami-app-contract.md#indexes-the-queries-must-hit).
-The query selects only the contract's columns.
+published status and `gprs.file_hash = $hash`, which gami-app's `gprs_file_hash_idx` serves.
+Values are always bind parameters. The query selects only the contract's columns.
 
-**R6 — When both keys are given they must describe one record.** That falls out of the `AND`: a hash
-and a file id that belong to different records match nothing, and the answer is `204`.
+**R6 — Removed 2026-10-23** (it required a hash and a file id to describe one record).
 
 ### Validity
 
@@ -65,18 +66,17 @@ and a file id that belong to different records match nothing, and the answer is 
 3. `data` parses as JSON and its `subject.file_hash`, normalised, equals that value.
 
 A row failing (2) or (3) is skipped and logged at `warn` with its `id` only, because it means the
-database disagrees with itself and an operator should look. (A `data` that is not JSON at all cannot
-actually be stored while gami-app's file-id index exists, because the index evaluates `data::jsonb` on
-every insert; the check stays because the index is gami-app's to drop.)
+database disagrees with itself and an operator should look. (In production a `data` that is not JSON
+cannot be stored at all: one of gami-app's own expression indexes evaluates `data::jsonb` on every insert.
+The check stays because that index is gami-app's, not this service's.)
 
-**R8 — The earliest valid record decides.** Among valid rows, the one with the earliest
-`proof.created` wins (falling back to `created_at` when that is missing or unparseable; ties broken by
-the smaller `id`). Only valid rows with the same `file_hash` as that one belong to the answer. This
-mirrors gami-app's `primaryCandidate`: a file id can match several imports, or other institutions, and
-only rows anchoring the same bytes describe this object.
+**R8 — Removed 2026-10-23.** It picked the earliest record when one file id matched several hashes.
+Every row of a hash lookup has the same `file_hash`, so there is nothing to choose between; several
+rows mean several imports or institutions anchoring the same file, and each valid one counts (R11).
 
-**R9 — The answer's hash is the record's.** The `200` body carries the winning row's normalised
-`file_hash`, so a page that only knew the file id can still link to the verifier.
+**R9 — The answer's hash is the record's.** The `200` body carries the normalised `file_hash` of the
+valid rows, so the verifier link always uses the canonical `sha256:<lowercase hex>` form whatever
+case or prefix the page sent.
 
 **R10 — Pending Bitcoin confirmation does not matter.** `signed`, `stamped` and `upgraded` all show the
 same neutral seal, as in gami-app, where a pending timestamp also showed it.
@@ -84,7 +84,7 @@ same neutral seal, as in gami-app, where a pending timestamp also showed it.
 ### Website check
 
 **R11 — The website list is the union over the answer's institutions.** `embed_domains` of every
-institution owning a row in the answer (R8), de-duplicated. `NULL` counts as empty. An empty union
+institution owning a valid row (R7) for the hash, de-duplicated. `NULL` counts as empty. An empty union
 means the seal shows nowhere.
 
 **R12 — Matching, ported unchanged from gami-app's `domain-list.ts`.** The request's `Origin` header:
@@ -111,7 +111,7 @@ the owner removed the exception and the variable.)
 |---|---|---|---|
 | Valid record, website allowed | `200` | `{"hash":"sha256:<hex>"}` and nothing else | `no-store` |
 | No valid record, or website not allowed | `204` | empty | `no-store` |
-| Malformed query (R4) | `400` | `{"error":"Provide a valid hash and/or file_id"}` | `public, max-age=3600` |
+| Malformed query (R4) | `400` | `{"error":"Provide a valid hash"}` | `public, max-age=3600` |
 | Rate limited (R17) | `429` | `{"error":"Too many requests"}` | `no-store` |
 | Any exception during lookup (database down or slow, bad JSON at the wrong place, a bug) | `204` | empty | `no-store` |
 
@@ -143,11 +143,10 @@ one bucket. `CF-Connecting-IP` is the visitor, as gami-app already uses it. Amen
 the build; the first draft said rightmost `X-Forwarded-For` only. No IP at all shares one `anon`
 bucket.
 
-**R18 — In-process cache.** Keyed by the normalised `[hash, file_id]` pair. Holds `{ hash | null,
-embedDomains }`. Positive and negative entries both live **60 seconds**
+**R18 — In-process cache.** Keyed by the normalised hash. Holds `{ hash | null, embedDomains }`. Positive and negative entries both live **60 seconds**
 ([decision](../decisions.md#allowlist-changes-apply-within-the-cache-ttl)); at most 5000 entries,
-oldest evicted first. Negative entries are what make a flood of invented keys cost one query per key
-per minute. So an operator's change to a website list, or a record changing status, shows within 60
+oldest evicted first. Negative entries are what make a flood of invented hashes cost one query per hash
+per TTL. So an operator's change to a website list, or a record changing status, shows within 60
 seconds.
 
 **R19 — A website the cached answer does not list triggers a throttled re-read.** On a cache hit for a

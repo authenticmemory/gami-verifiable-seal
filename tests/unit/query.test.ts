@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { normaliseHash } from "../../src/lib/hash.js";
-import { MAX_FILE_ID, parseBadgeQuery } from "../../src/lib/query.js";
+import { parseBadgeQuery } from "../../src/lib/query.js";
 
 const HEX = "ab".repeat(32);
 const q = (s: string) => parseBadgeQuery(new URLSearchParams(s));
@@ -22,39 +22,30 @@ describe("normaliseHash", () => {
 });
 
 describe("parseBadgeQuery", () => {
-  it("takes a hash alone", () => {
-    assert.deepEqual(q(`hash=sha256:${HEX}`), { hash: `sha256:${HEX}` });
+  it("returns the normalised hash, with or without the prefix", () => {
+    assert.equal(q(`hash=sha256:${HEX}`), `sha256:${HEX}`);
+    assert.equal(q(`hash=${HEX.toUpperCase()}`), `sha256:${HEX}`);
+    assert.equal(q(`hash=%20${HEX}%20`), `sha256:${HEX}`);
   });
 
-  it("takes a file id alone, trimmed and case kept", () => {
-    assert.deepEqual(q("file_id=%20File-1001%20"), { fileId: "File-1001" });
-  });
-
-  it("takes both", () => {
-    assert.deepEqual(q(`hash=${HEX}&file_id=F1`), { hash: `sha256:${HEX}`, fileId: "F1" });
-  });
-
-  it(`accepts a file id of ${MAX_FILE_ID} characters and refuses ${MAX_FILE_ID + 1}`, () => {
-    assert.deepEqual(q(`file_id=${"x".repeat(MAX_FILE_ID)}`), { fileId: "x".repeat(MAX_FILE_ID) });
-    assert.equal(q(`file_id=${"x".repeat(MAX_FILE_ID + 1)}`), null);
-  });
-
-  it("refuses an invalid hash even when a valid file id is given", () => {
-    assert.equal(q("hash=nothex&file_id=F1"), null);
-  });
-
-  it("refuses no keys, empty keys and archival_id alone", () => {
-    for (const s of ["", "hash=&file_id=", "file_id=%20%20", "archival_id=A-1", "other=1"]) {
+  it("refuses a missing, empty or malformed hash", () => {
+    for (const s of ["", "hash=", "hash=%20%20", "hash=nothex", `hash=${HEX.slice(1)}`]) {
       assert.equal(q(s), null, s);
     }
   });
 
-  it("uses the first value of a repeated parameter", () => {
-    assert.deepEqual(q(`hash=${HEX}&hash=nothex`), { hash: `sha256:${HEX}` });
-    assert.equal(q(`hash=nothex&hash=${HEX}`), null);
+  it("does not look up by file_id or archival_id: without a hash there is no key", () => {
+    for (const s of ["file_id=FILE-1001", "archival_id=A-1", "file_id=F1&archival_id=A-1"]) {
+      assert.equal(q(s), null, s);
+    }
   });
 
-  it("ignores other parameters", () => {
-    assert.deepEqual(q(`hash=${HEX}&archival_id=A-1&lang=de`), { hash: `sha256:${HEX}` });
+  it("ignores other parameters next to a valid hash", () => {
+    assert.equal(q(`hash=${HEX}&file_id=F1&archival_id=A-1&lang=de`), `sha256:${HEX}`);
+  });
+
+  it("uses the first value of a repeated parameter", () => {
+    assert.equal(q(`hash=${HEX}&hash=nothex`), `sha256:${HEX}`);
+    assert.equal(q(`hash=nothex&hash=${HEX}`), null);
   });
 });

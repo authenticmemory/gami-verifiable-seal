@@ -10,7 +10,7 @@ import { loadBadgeScript } from "../../src/lib/badge-script.js";
 import { recordQuery } from "../../src/lib/records.js";
 import { CACHE_TTL_MS, RECHECK_MS } from "../../src/routes/badge.js";
 import { SEAL_DATABASE_URL, TEST_VERIFIER, withHostPort } from "../support/env.js";
-import { Fixtures, randomFileId, randomHash } from "../support/fixtures.js";
+import { Fixtures, randomHash } from "../support/fixtures.js";
 import { startTcpProxy } from "../support/tcp-proxy.js";
 
 const SITE = "https://collection.museum-test.example";
@@ -74,7 +74,7 @@ async function expectAnswer(res: Response, want: { status: number; body?: unknow
 
 const seal = (hash: string, origin = SITE) => ({ status: 200, body: { hash }, acao: origin, cache: "no-store" });
 const noSeal = (origin = SITE) => ({ status: 204, acao: origin, cache: "no-store" });
-const BAD_REQUEST = { error: "Provide a valid hash and/or file_id" };
+const BAD_REQUEST = { error: "Provide a valid hash" };
 
 let siteInst: number;
 let otherInst: number;
@@ -91,7 +91,7 @@ describe("input (R1–R4)", () => {
   for (const [name, query] of [
     ["no keys", ""],
     ["an invalid hash", "hash=sha256:xyz"],
-    ["a 101-character file id", `file_id=${"x".repeat(101)}`],
+    ["file_id alone (not a lookup key)", "file_id=FILE-1001"],
     ["archival_id alone", "archival_id=A-1"],
   ]) {
     it(`${name} → 400 with the public hour-long cache`, async () => {
@@ -136,46 +136,13 @@ describe("validity (R7–R10)", () => {
     assert.deepEqual(Object.keys(warn.fields).sort(), ["id", "reason"]);
   });
 
-  // Invalid JSON cannot reach gprs at all: gami-app's file-id index evaluates data::jsonb on insert.
-  // So the inconsistent row here is valid JSON missing its subject (unit tests cover invalid JSON).
+  // The inconsistent row here is valid JSON missing its subject; unit tests cover invalid JSON, which
+  // gami-app's production schema rejects on insert anyway.
   it("an inconsistent row does not hide a valid one for the same hash", async () => {
     const hash = randomHash();
     await fx.record({ institutionId: otherInst, hash, rawData: JSON.stringify({ proof: { created: "2025-01-01T00:00:00Z" } }) });
     await fx.record({ institutionId: siteInst, hash });
     await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
-  });
-
-  it("a file id alone answers with the record's hash", async () => {
-    const hash = randomHash();
-    const fileId = randomFileId();
-    await fx.record({ institutionId: siteInst, hash, fileId });
-    await expectAnswer(await h.get(`file_id=${encodeURIComponent(fileId)}`), seal(hash));
-  });
-
-  it("a hash and a file id of different records → no seal", async () => {
-    const a = randomHash();
-    const fileId = randomFileId();
-    await fx.record({ institutionId: siteInst, hash: a });
-    await fx.record({ institutionId: siteInst, hash: randomHash(), fileId });
-    await expectAnswer(await h.get(`hash=${a}&file_id=${fileId}`), noSeal());
-  });
-
-  it("a hash and file id of the same record → the seal", async () => {
-    const hash = randomHash();
-    const fileId = randomFileId();
-    await fx.record({ institutionId: siteInst, hash, fileId });
-    await expectAnswer(await h.get(`hash=${hash}&file_id=${fileId}`), seal(hash));
-  });
-
-  it("a file id on two hashes answers with the earliest, and only its institutions' websites count", async () => {
-    const early = randomHash();
-    const late = randomHash();
-    const fileId = randomFileId();
-    await fx.record({ institutionId: otherInst, hash: late, fileId, created: "2026-06-01T00:00:00Z" });
-    await fx.record({ institutionId: siteInst, hash: early, fileId, created: "2026-01-01T00:00:00Z" });
-    await expectAnswer(await h.get(`file_id=${fileId}`), seal(early));
-    // otherInst's website belongs to the later import only, so it does not show this seal.
-    await expectAnswer(await h.get(`file_id=${fileId}`, "https://co-archive-test.example"), noSeal("https://co-archive-test.example"));
   });
 });
 
@@ -341,9 +308,9 @@ describe("rate limit (R17)", () => {
 
 describe("indexes (R5)", () => {
   // The planner may legitimately prefer a scan on a tiny table; with scans disabled, a plan that still
-  // scans means the index CANNOT serve the query (for example, the file-id expression drifted).
-  async function plan(keys: { hash?: string; fileId?: string }): Promise<string> {
-    const q = recordQuery(keys)!;
+  // scans means the index CANNOT serve the query.
+  async function plan(hash: string): Promise<string> {
+    const q = recordQuery(hash);
     const client = await fx.owner.connect();
     try {
       await client.query("BEGIN");
@@ -357,10 +324,6 @@ describe("indexes (R5)", () => {
   }
 
   it("lookup by hash uses gprs_file_hash_idx", async () => {
-    assert.match(await plan({ hash: randomHash() }), /gprs_file_hash_idx/);
-  });
-
-  it("lookup by file id uses idx_gprs_memarc_file_id", async () => {
-    assert.match(await plan({ fileId: randomFileId() }), /idx_gprs_memarc_file_id/);
+    assert.match(await plan(randomHash()), /gprs_file_hash_idx/);
   });
 });

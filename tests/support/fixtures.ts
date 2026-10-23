@@ -1,16 +1,12 @@
 // Test-owned fixture rows (specs/testing.md rules 1–3). Written through the OWNER connection, never
-// the service's read-only pool; every row is tracked and deleted in cleanup(). Hashes and file ids are
-// random per run, so no assertion can depend on the sample data in db/02-fixture-seed.sql.
+// the service's read-only pool; every row is tracked and deleted in cleanup(). Hashes are random per
+// run, so no assertion can depend on the sample data in db/02-fixture-seed.sql.
 import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { TEST_DATABASE_URL } from "./env.js";
 
 export function randomHash(): string {
   return `sha256:${randomBytes(32).toString("hex")}`;
-}
-
-export function randomFileId(): string {
-  return `TEST-${randomUUID()}`;
 }
 
 export interface RecordFixture {
@@ -20,7 +16,6 @@ export interface RecordFixture {
   hash: string;
   /** subject.file_hash inside data; defaults to `hash`. */
   subjectHash?: string;
-  fileId?: string;
   created?: string;
   /** Replace data entirely (e.g. with invalid JSON). */
   rawData?: string;
@@ -53,7 +48,7 @@ export class Fixtures {
       subject: {
         file_hash: f.subjectHash ?? f.hash,
         filename: "test.jpg",
-        metadata: f.fileId ? { memarc_file_id: f.fileId } : {},
+        metadata: {},
       },
       proof: { created, key_id: "did:web:test.example#key-1" },
     });

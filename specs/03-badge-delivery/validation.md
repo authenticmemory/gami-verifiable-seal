@@ -23,7 +23,7 @@ Run against `examples/` pages served from a second origin, with the compose stac
 | # | Check | How | Outcome |
 |---|---|---|---|
 | B1 | Allowed origin + valid hash → one seal directly after its tag | count seal hosts; check `previousSibling` is the tag | pass (uncommitted, `feat/03-badge-delivery`) by hand, built-in browser, `examples/index.html` |
-| B2 | File id only → seal links to the record's hash | read the link from the shadow root (test hook below) | pass (uncommitted, `feat/03-badge-delivery`) by hand: link `…/verify/r/aaaa…` from `data-file-id` alone |
+| B2 | Removed 2026-10-23 with `data-file-id` (file id only → link to the record's hash) | | |
 | B3 | Several tags on one page → one seal each, none duplicated | count | pass (uncommitted, `feat/03-badge-delivery`) by hand: 12 tags, 12 results, none doubled |
 | B4 | No record / not-allowed origin / `400` / `429` / API down → no element, no console message | console listener records zero messages from our origin | pass (uncommitted, `feat/03-badge-delivery`) by hand: unknown, unsigned, inconsistent, malformed → nothing; fresh tab console: no messages (after the R3 amendment; before it, the malformed hash printed a 400) |
 | B5 | `data-archival-id` only → no request at all | network log | pass (uncommitted, `feat/03-badge-delivery`) by hand: no request for the `data-archival-id` tag, nor for the malformed hash |

@@ -21,7 +21,7 @@ What an institution pastes directly under an image or video:
         async></script>
 ```
 
-`data-file-id="<id>"` works instead of, or together with, `data-hash`. `data-lang="de"` shows German.
+`data-hash` is required: it is the only lookup key. `data-lang="de"` shows German.
 `data-file-url="https://…"` (optional) is passed to the verifier as a preview link. Locally the `src` is
 `http://localhost:3100/badge.js`.
 
@@ -49,7 +49,7 @@ curl -i -H "Origin: https://memorial-archives.example" "http://127.0.0.1:3100/ap
 ```
 
 `200 {"hash":"sha256:…"}` means the seal shows; `204` (empty) means it does not. Try another origin,
-`file_id=FILE-1001`, or the hashes described in `db/02-fixture-seed.sql`.
+or the other hashes described in `db/02-fixture-seed.sql`.
 
 ### See the seal in a browser
 

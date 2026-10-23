@@ -14,7 +14,7 @@ CREATE ROLE gami_seal_ro LOGIN PASSWORD :'ro_password';
 GRANT CONNECT ON DATABASE gami TO gami_seal_ro;
 GRANT USAGE ON SCHEMA public TO gami_seal_ro;
 
-GRANT SELECT (id, institution_id, data, status, file_hash, created_at) ON gprs TO gami_seal_ro;
+GRANT SELECT (id, institution_id, data, status, file_hash) ON gprs TO gami_seal_ro;
 GRANT SELECT (id, embed_domains) ON institutions TO gami_seal_ro;
 
 -- Second layer: even a transaction that forgets to ask is read-only.

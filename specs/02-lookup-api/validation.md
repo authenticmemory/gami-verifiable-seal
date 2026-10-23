@@ -14,7 +14,7 @@ never through the service's read-only pool ([`testing.md`](../testing.md) rules 
 | A2 | Phase 01 suites still green | `npm test` | pass `606efad`: phase 01 suites green; one phase 01 row adjusted, `/api/public/badge` is no longer a 404 |
 | A3 | Hash accepted with or without `sha256:`, any case, with surrounding spaces | unit, `normaliseHash` | pass `606efad`: `query.test.ts` |
 | A4 | 63/65 characters, non-hex, empty → rejected | unit | pass `606efad`: `query.test.ts` |
-| A5 | `file_id` of 100 accepted, 101 rejected; trimmed | unit, `parseBadgeQuery` | pass `606efad`: `query.test.ts` |
+| A5 | `file_id` and `archival_id` are not lookup keys: alone → `400`; next to a valid hash → ignored | unit, `parseBadgeQuery`; integration | pass (uncommitted, `dev`): `query.test.ts`, `badge.test.ts`. Replaced 2026-10-23; the `606efad` row tested `file_id` length |
 | A6 | `archival_id` alone → `400` | integration | pass `606efad`: `badge.test.ts` |
 | A7 | `400` body and `Cache-Control: public, max-age=3600`, with CORS and `Vary` | integration | pass `606efad`: `badge.test.ts` |
 
@@ -24,11 +24,11 @@ never through the service's read-only pool ([`testing.md`](../testing.md) rules 
 |---|---|---|---|
 | A8 | `signed`, `stamped`, `upgraded` each produce a seal; `unsigned` and an unknown status do not | unit on `decide`, and integration for `unsigned` | pass `606efad`: `validity.test.ts` (also `revoked`, `STAMPED`, empty) and `badge.test.ts` |
 | A9 | `subject.file_hash` disagreeing with the row → no seal, `warn` logged with the row id only | unit + integration (log asserted) | pass `606efad`: `badge.test.ts` asserts the warn line's fields are exactly `id`, `reason` |
-| A10 | Unparseable `data` on one row does not hide a valid row for the same key | unit + integration | pass `606efad`: unit with invalid JSON; integration with valid JSON lacking `subject`, because invalid JSON cannot be inserted while gami-app's file-id index exists |
-| A11 | Earliest `proof.created` wins; fallback `created_at`; tie by `id` | unit | pass `606efad`: `validity.test.ts` |
-| A12 | A file id matching two hashes answers with the earliest, and only that hash's institutions' domains count | unit + integration | pass `606efad`: unit + `badge.test.ts` |
-| A13 | Hash and file id of different records → `204` | integration | pass `606efad`: `badge.test.ts` |
-| A14 | Lookup by file id alone returns the record's hash | integration | pass `606efad`: `badge.test.ts` |
+| A10 | Unparseable `data` on one row does not hide a valid row for the same hash | unit + integration | pass `606efad`: unit with invalid JSON; integration with valid JSON lacking `subject`, because invalid JSON cannot be inserted while gami-app's file-id index exists |
+| A11 | Removed 2026-10-23 with R8 (earliest-record ordering) | | |
+| A12 | Removed 2026-10-23 with R8 (a file id matching two hashes) | | |
+| A13 | Removed 2026-10-23 with R6 (hash and file id of different records) | | |
+| A14 | Removed 2026-10-23 (lookup by file id alone) | | |
 
 ## Automated — website check
 
@@ -52,7 +52,7 @@ never through the service's read-only pool ([`testing.md`](../testing.md) rules 
 | A25 | Cache expiry at 60 s, positive and negative; cap evicts the oldest | unit, fake clock | pass `606efad`: `cache-and-limits.test.ts` |
 | A26 | Origin checked on a cache hit: the same key answers `200` to an allowed origin and `204` to another, back to back | integration | pass `606efad`: `badge.test.ts` |
 | A27 | A website list change shows within 60 s; an added website within 10 s (R19) | integration with the TTL clock advanced | pass (uncommitted, `feat/03-badge-delivery`): added site invisible at 9.999 s, visible at 10 s; mismatches inside 10 s leave the listed site's cache intact; removed site visible until 60 s; cached "no record" not re-read early |
-| A28 | Both lookups use their index | `EXPLAIN` in integration (R5) | pass `606efad`: `EXPLAIN` with `enable_seqscan = off` names `gprs_file_hash_idx` and `idx_gprs_memarc_file_id` |
+| A28 | The lookup uses `gprs_file_hash_idx` | `EXPLAIN` in integration (R5) | pass (uncommitted, `dev`): `EXPLAIN` with `enable_seqscan = off` names `gprs_file_hash_idx` |
 | A29 | No route answers `404` or `500` for any `GET /api/public/badge` request in the suite | assertion over all integration responses | pass `606efad`: asserted over every badge response in `badge.test.ts` |
 
 Run on 2026-10-22: `npm run typecheck` exit 0; `npm run test:unit` 71/71; `npm run test:integration`

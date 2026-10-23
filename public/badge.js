@@ -1,14 +1,13 @@
 /*!
  * Authentic Memory seal — embed under an image or video on a collection page:
  *   <script src="https://<seal host>/badge.js"
- *           data-hash="sha256:<hex>"                    (at least one of
- *           data-file-id="<file id>"                     these two)
+ *           data-hash="sha256:<hex>"                    (required)
  *           data-file-url="https://…/file.mp4"         (optional preview on the verifier)
  *           data-lang="de"                              (optional: "en" default, or "de")
  *           async></script>
  *
- * When both keys are given they must match the same record. Renders a neutral "Verifiable record · Check"
- * seal only when that record is found and its proof verifies.
+ * Renders a neutral "Verifiable record · Check" seal only when a published record exists for that hash
+ * and this website is allowed to show it.
  * Not found, unsigned, malformed, rate-limited or offline: renders nothing, never throws.
  * The seal vouches for the record; the "Check" link is where a reader checks the file.
  *
@@ -22,23 +21,17 @@
   var VERIFIER = "__GAMI_VERIFIER_BASE_URL__";
 
   var script = document.currentScript;
-  function hasKeys(s) { return s.getAttribute("data-hash") || s.getAttribute("data-file-id"); }
-  if (!script || !hasKeys(script) || script.hasAttribute("data-gami-done")) {
-    script = document.querySelector(
-      "script[data-hash]:not([data-gami-done]), script[data-file-id]:not([data-gami-done])"
-    );
+  if (!script || !script.getAttribute("data-hash") || script.hasAttribute("data-gami-done")) {
+    script = document.querySelector("script[data-hash]:not([data-gami-done])");
   }
   if (!script) return;
   script.setAttribute("data-gami-done", "");
 
   function attr(name) { return (script.getAttribute(name) || "").trim(); }
-  // Checked here with the API's own rules, so a malformed tag sends no request: the API's 400 would
-  // print a red "Failed to load resource" on the institution's page. A malformed key counts as absent.
+  // Checked here with the API's own rule, so a malformed tag sends no request: the API's 400 would
+  // print a red "Failed to load resource" on the institution's page.
   var hash = attr("data-hash");
-  var fileId = attr("data-file-id");
-  if (hash && !/^(sha256:)?[0-9a-f]{64}$/i.test(hash)) hash = "";
-  if (fileId.length > 100) fileId = "";
-  if (!hash && !fileId) return;
+  if (!/^(sha256:)?[0-9a-f]{64}$/i.test(hash)) return;
 
   // Seal text per language. data-lang="de" (also "de-DE", any case) picks German; anything else,
   // or no attribute, falls back to English.
@@ -61,11 +54,10 @@
   try { origin = new URL(script.src).origin; } catch (e) { return; }
 
   var query = new URLSearchParams();
-  if (hash) query.set("hash", hash);
-  if (fileId) query.set("file_id", fileId);
+  query.set("hash", hash);
 
-  // The record's own hash comes back from the API, so the link works without data-hash too.
-  // The API lives on this script's host; the verifier is a separate host, configured on the server.
+  // The link uses the hash the API returns (normalised); the API lives on this script's host, the
+  // verifier on a separate host configured on the server.
   function proofUrlFor(recordHash) {
     var hex = String(recordHash).replace(/^sha256:/, "");
     var url = VERIFIER + "/r/" + hex;

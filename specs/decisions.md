@@ -4,9 +4,10 @@ The few choices a requirement cannot carry on its own: a reversal, or a tradeoff
 would reverse it. Everything else is stated with its reason where the rule lives. Dated, newest last.
 
 Decisions inherited from gami-app and **not** to be revisited without the founder: script tag with
-Shadow DOM rather than an iframe; neutral wording; `archival_id` removed; lookup by hash and/or file id
-only; no vendor name; two allowlists managed by operators only; empty website list means no seal; `204`
-rather than `404` for "no seal"; the seal opens the verifier in a new tab.
+Shadow DOM rather than an iframe; neutral wording; `archival_id` removed; lookup by hash only
+(narrowed from "hash and/or file id" on 2026-10-23, see below); no vendor name; two allowlists managed
+by operators only; empty website list means no seal; `204` rather than `404` for "no seal"; the seal
+opens the verifier in a new tab.
 
 ## Standalone service reading GAMI's database directly
 
@@ -67,3 +68,12 @@ because script and verifier were one host. Here they are different hosts, so the
 **2026-10-22.** The service is one JSON route, one static script and a health check. Next.js would
 bring a build, a large image and framework behaviour (default error pages, header handling) that each
 had to be worked around in gami-app's seal route. Reversed only if the service gains pages.
+
+## The file hash is the only lookup key
+
+**2026-10-23, owner's decision.** The embed tag and the API accepted a file id as well as the hash.
+Both are gone: `data-file-id`, the `file_id` parameter, the file-id expression query and the
+earliest-record ordering that only existed to choose between the several hashes one file id could
+match. A tag without `data-hash` renders nothing and sends no request. What it costs: an object page
+must know its file's hash; the CMS template can no longer fill in an archive's file id instead.
+Reversed if institutions cannot get at the hash in their templates.

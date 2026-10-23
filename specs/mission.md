@@ -49,8 +49,7 @@ This service only reads that decision.
    Closed Shadow DOM, DOM built from text only, no `innerHTML`, no cookies, no referrer.
 6. **Only websites the institution's operators approved show the seal.** A copied tag on any other
    site renders nothing. An empty list means the seal shows nowhere.
-7. **No archive-vendor name** in code, docs or payloads. The public parameter is `file_id`; the stored
-   metadata key it maps to is data and keeps its stored name.
+7. **No archive-vendor name** in code, docs or payloads.
 8. **No feature beyond the seal.** Nothing in this repository manages allowlists, previews files,
    verifies signatures or serves the verifier. A new capability needs a phase and a reason.
 

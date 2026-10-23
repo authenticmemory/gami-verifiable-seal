@@ -60,13 +60,14 @@ describe("the connection is read-only whatever the role", () => {
 describe("the read-only role sees only the contract's columns", () => {
   it("can read every contract column", async () => {
     const p = pool(SEAL_DATABASE_URL);
-    await p.query("SELECT id, institution_id, data, status, file_hash, created_at FROM gprs LIMIT 1");
+    await p.query("SELECT id, institution_id, data, status, file_hash FROM gprs LIMIT 1");
     await p.query("SELECT id, embed_domains FROM institutions LIMIT 1");
   });
 
   for (const sql of [
     "SELECT * FROM gprs LIMIT 1",
     "SELECT filename FROM gprs LIMIT 1",
+    "SELECT created_at FROM gprs LIMIT 1",
     "SELECT name FROM institutions LIMIT 1",
     "SELECT preview_hosts FROM institutions LIMIT 1",
   ]) {

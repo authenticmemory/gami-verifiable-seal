@@ -35,27 +35,27 @@ URL, and must not log anything to the console.
 ```html
 <script src="https://<seal host>/badge.js"
         data-hash="sha256:<64 hex>"
-        data-file-id="<file id>"
         data-file-url="https://…/file.mp4"
         data-lang="de"
         async></script>
 ```
 
-At least one of `data-hash` / `data-file-id`. `data-file-url` and `data-lang` are optional.
-`data-archival-id` is ignored; a tag carrying only it renders nothing. The seal is inserted directly
+`data-hash` is required; `data-file-url` and `data-lang` are optional. Any other attribute
+(`data-file-id`, `data-archival-id`, …) is ignored, so a tag without `data-hash` renders nothing and
+sends no request. (Amended 2026-10-23, owner's decision: `data-file-id` was removed; the hash is the
+only lookup key.) The seal is inserted directly
 after the `<script>` element, so the tag goes directly under the media.
 
 ### Behaviour
 
-**R2 — Finding its own tag.** The script uses `document.currentScript`. If that is missing, lacks both
-keys, or is already processed, it takes the first `script[data-hash]` or `script[data-file-id]` not
-marked `data-gami-done`. It marks the tag it uses with `data-gami-done`, so several seals on one page
+**R2 — Finding its own tag.** The script uses `document.currentScript`. If that is missing, has no
+`data-hash`, or is already processed, it takes the first `script[data-hash]` not marked
+`data-gami-done`. It marks the tag it uses with `data-gami-done`, so several seals on one page
 each render once.
 
-**R3 — Reading attributes.** Values are trimmed, then checked with the API's own rules: a `data-hash`
-that is not 64 hex characters (with or without `sha256:`, any case) or a `data-file-id` over 100
-characters counts as absent. No valid key left: exit silently, **no request**. A valid hash is sent as
-written; the API normalises it.
+**R3 — Reading attributes.** Values are trimmed, then `data-hash` is checked with the API's own rule:
+64 hex characters, with or without `sha256:`, any case. Missing or malformed: exit silently, **no
+request**. A valid hash is sent as written; the API normalises it.
 
 Amended 2026-10-22 after the browser check: sent as written, a malformed hash drew the API's `400`,
 which the browser prints as a red "Failed to load resource" on the institution's page. gami-app's
@@ -65,14 +65,14 @@ script has the same behaviour.
 API. It is appended to the verifier link as `?src=<encodeURIComponent(url)>`; the verifier decides
 whether to use it. Anything else is dropped silently.
 
-**R5 — The request.** `GET <script's own origin>/api/public/badge?hash=…&file_id=…` with
+**R5 — The request.** `GET <script's own origin>/api/public/badge?hash=…` with
 `credentials: "omit"` and `referrerPolicy: "no-referrer"`. Only a `200` whose body's `hash` matches
 `/^sha256:[0-9a-f]{64}$/` renders. Every other status, a body that does not match, a network error,
 or a JSON error: nothing renders, nothing is thrown, nothing is logged.
 
 **R6 — The link.** `<VERIFIER_BASE_URL>/r/<64 hex>`, plus `?src=` per R4. `target="_blank"`,
-`rel="noopener"`. The hex comes from the API's answer, not the tag, so a tag with only a file id still
-links correctly.
+`rel="noopener"`. The hex comes from the API's answer, which is the canonical lowercase form, not
+from the tag as written.
 
 **R7 — The verifier base URL is configuration.** `VERIFIER_BASE_URL` is required from this phase. It
 must be an absolute `https:` URL with no query, fragment or trailing slash; an `http:` URL is accepted
@@ -166,8 +166,7 @@ Policy: allow the seal host in `script-src` and `connect-src`.
 
 ### Local end-to-end
 
-**R19 — An example page.** `examples/index.html` with several tags: one by hash, one by file id, one
-German, one with `data-file-url`, one for a hash with no record, one with `data-archival-id` only.
+**R19 — An example page.** `examples/index.html` with several tags: one by hash, one German, one with `data-file-url`, one for a hash with no record, one with `data-archival-id` only.
 Served from a second port (`python3 -m http.server 8080`, not `file://`, which sends `Origin: null`),
 it shows exactly the seals the fixture allows. The README says how.
 

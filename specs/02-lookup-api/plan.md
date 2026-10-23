@@ -34,19 +34,21 @@ reviewers (how it looks, how the German reads), so it gets its own phase.
 ### 1. Input
 
 1. `src/lib/hash.ts`: `normaliseHash` (R2).
-2. `src/lib/query.ts`: `parseBadgeQuery(URLSearchParams) → { hash?, fileId? } | null` (R1, R3, R4).
-3. Unit tests: prefix and case variants, 63 and 65 characters, non-hex, whitespace, `file_id` at 100
-   and 101 characters, both empty, `archival_id` alone (→ `null`).
+2. `src/lib/query.ts`: `parseBadgeQuery(URLSearchParams) → "sha256:<hex>" | null` (R1, R4).
+3. Unit tests: prefix and case variants, 63 and 65 characters, non-hex, whitespace, empty, and
+   `file_id` / `archival_id` alone (→ `null`: neither is a key).
 
 ### 2. Lookup and validity
 
-1. `src/lib/records.ts`: the single SQL query (R5, R6) and nothing else touching SQL. A comment at the
-   file-id expression names the gami-app index it must match.
-2. `src/lib/validity.ts`: pure `decide(rows) → { hash, embedDomains } | null` implementing R7 to R11.
+1. `src/lib/records.ts`: the single SQL query (R5), by file hash, and nothing else touching SQL.
+2. `src/lib/validity.ts`: pure `decide(rows) → { hash, embedDomains } | null` implementing R7, R9 to
+   R11.
 3. Unit tests on `decide`: each status; mismatched `subject.file_hash`; unparseable `data`; empty
-   `file_hash`; ordering by `proof.created`, fallback to `created_at`, tie by `id`; a file id matching
-   two hashes (earliest wins, the other's institution's domains are excluded); two institutions on one
-   hash (domains unioned); `NULL` domains.
+   `file_hash`; two institutions on one hash (domains unioned); an inconsistent or unpublished row
+   adds no websites; `NULL` domains.
+
+(Amended 2026-10-23: the file-id lookup and the earliest-record ordering were removed; see the
+requirements' amendment note.)
 
 ### 3. Website check
 
@@ -71,7 +73,7 @@ reviewers (how it looks, how the German reads), so it gets its own phase.
 3. Integration tests, one per R14 row, asserting status, body and all three headers. Plus: database
    stopped → `204` with `no-store`, and the next request after it is back gets the right answer (the
    failure was not cached).
-4. `EXPLAIN` test: both lookups use their index on the fixture with enough rows that a sequential scan
+4. `EXPLAIN` test: the lookup uses `gprs_file_hash_idx` on the fixture with enough rows that a sequential scan
    would not be chosen by default (or with `enable_seqscan = off` to prove the index is usable at all).
 
 ---

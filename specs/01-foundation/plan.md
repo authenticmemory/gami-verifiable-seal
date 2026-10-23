@@ -70,7 +70,7 @@ Committed one group at a time.
    creates `gami_seal_ro` with the column grants from the contract file (R11); the service depends on
    Postgres being healthy and connects as that role.
 3. Fixture seed: two institutions (one with `embed_domains`, one with `NULL`), records in each status,
-   one record with a `memarc_file_id`, two institutions anchoring the same hash. Phase 02 extends it.
+   two institutions anchoring the same hash. Phase 02 extends it.
 
 ### 6. Docs
 

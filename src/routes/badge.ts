@@ -91,6 +91,7 @@ export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDep
     }
     
     const keys = parseBadgeQuery(new URL(c.req.url).searchParams);
+    console.log("Parsed keys => ", keys, " \n Origin => ",origin); // Debugging line to log the parsed keys
     if (!keys) {
       // About the request's shape, never about a record; the URL never changes meaning, so it caches.
       return c.json({ error: "Provide a valid hash and/or file_id" }, 400, headers(origin, "public, max-age=3600"));

@@ -3,6 +3,7 @@
 #
 #   docker compose up --build
 #   curl http://127.0.0.1:3100/healthz
+#   open examples/ via `python3 -m http.server 8080` → http://localhost:8080
 #
 # Production uses docker-compose.prod.yml (phase 03), with no Postgres of its own.
 
@@ -29,9 +30,13 @@ services:
   seal:
     build: .
     environment:
-      # The read-only role, as in production.
-      DATABASE_URL: postgres://gami_seal_ro:seal-local-ro@postgres:5432/gami
+      # The read-only role, as in production. Override SEAL_DATABASE_URL to read another local
+      # database instead, e.g. gami-app's dev Postgres (README → "Against gami-app's local records").
+      DATABASE_URL: ${SEAL_DATABASE_URL:-}
       PORT: "3000"
+      # Where "Check" links: gami-app's verifier under `npm run dev` (http is accepted only because
+      # EMBED_ALLOW_LOCALHOST is on, which this local stack sets and production never does).
+      VERIFIER_BASE_URL: ${VERIFIER_BASE_URL:-}
       EMBED_ALLOW_LOCALHOST: "true"
       TRUST_PROXY: "false"
     ports:

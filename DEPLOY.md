@@ -1,7 +1,8 @@
 # Deploying the seal service
 
-The service runs on the same server as gami-app, joins gami-app's Docker network, reads GAMI's
-Postgres as a read-only role, and is reached only through gami-app's Caddy (behind Cloudflare).
+The service runs on the same server as gami-app and joins gami-app's existing Docker network
+(`gami-net`); gami-app's compose file is not changed. It reads GAMI's Postgres as a read-only role and
+is reached only through gami-app's Caddy (behind Cloudflare).
 It holds no state: deploying, restarting or rolling back loses nothing but a 60-second cache.
 
 ```
@@ -24,13 +25,18 @@ visitor's page ── Cloudflare ── Caddy (gami-app) ──► gami-seal:300
    The role can read only the columns in `specs/reference/gami-app-contract.md`, and every
    transaction it opens is read-only.
 
-3. **gami-app's Docker network name.** The production compose joins it as an external network:
+3. **gami-app's network name.** The production compose joins it as an external network:
 
    ```bash
    docker network ls | grep gami-net
    ```
 
-   Expected `gami_gami-net`. If it differs, set `GAMI_DOCKER_NETWORK` in `.env`.
+   Expected `gami_gami-net` (gami-app's compose project name, `gami`, plus `_gami-net`). If it
+   differs, set `GAMI_DOCKER_NETWORK` in `.env`. Start gami-app first: the network must exist.
+
+   While the seal is attached, `docker compose down` in gami-app cannot remove `gami-net` and prints
+   an "active endpoints" error; everything else stops normally and the next `up -d` works. Deploy
+   gami-app with `up -d`, or stop the seal before a `down`.
 
 4. **`.env`** in this repository's directory on the server (never committed):
 
@@ -40,7 +46,7 @@ visitor's page ── Cloudflare ── Caddy (gami-app) ──► gami-seal:300
    # GAMI_DOCKER_NETWORK=gami_gami-net
    ```
 
-   `postgres` is gami-app's database service name on that network. Docker Compose reads `.env` from
+   `postgres` is gami-app's database service name on `gami-net`. Docker Compose reads `.env` from
    the directory it runs in, and a variable exported in the shell wins over it; deploy from a shell
    without stray `DATABASE_URL` / `VERIFIER_BASE_URL` exports.
 

@@ -139,8 +139,13 @@ dependencies; what is in the repository is what is served, apart from R7.
 **R15 — Production compose.** `docker-compose.prod.yml`: the service only (no Postgres), image built
 from this repository, `restart: unless-stopped`, the same log rotation as gami-app (`json-file`, 10 MB ×
 5), environment from `.env`. It joins gami-app's existing Docker network as an `external` network whose
-name is configurable (`GAMI_DOCKER_NETWORK`; to be confirmed on the server with `docker network ls`,
-probably `gami_gami-net`). It publishes no port; Caddy reaches it by container name on that network.
+name is configurable (`GAMI_DOCKER_NETWORK`, default `gami_gami-net`; confirmed on the server with
+`docker network ls`). It publishes no port; Caddy reaches it by container name on that network.
+
+Decided 2026-10-23, owner's call: no change to gami-app's compose for now. A dedicated network shared
+only with `postgres` and `caddy` was considered and deferred. What `gami-net` costs: the seal, the most
+exposed service, can also reach `gami-webapp` directly and `mailpit`; the database stays protected by
+the read-only, column-scoped role. Revisit when gami-app's compose is next changed anyway.
 `TRUST_PROXY=true`, `EMBED_ALLOW_LOCALHOST` unset.
 
 **R16 — Caddy site block, shipped as a file, applied by an operator.** `ops/seal.caddy`, for gami-app's

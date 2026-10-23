@@ -56,8 +56,9 @@ Inherited from gami-app's `tech-stack.md`, where each was learnt the hard way:
 ## Deployment
 
 - Built and run with Docker. Configuration comes only from environment variables.
-- Production: likely on the same server as gami-app, joining its Docker network so it reaches
-  Postgres by service name. `DATABASE_URL` stays configurable so a separate host needs no code change.
+- Production: on the same server as gami-app, joining its Docker network (`gami-net`) so it reaches
+  Postgres by service name and Caddy reaches it by container name; gami-app's compose is unchanged.
+  `DATABASE_URL` stays configurable so a separate host needs no code change.
 - TLS is terminated by the reverse proxy in front of it; the container listens on plain HTTP and is not
   published on a public interface.
 - **One instance.** The cache and the rate limiter live in process memory. Running more than one

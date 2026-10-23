@@ -26,6 +26,8 @@ ENV NODE_ENV=production
 COPY --from=builder --chown=node:node /src/package.json ./package.json
 COPY --from=deps --chown=node:node /src/node_modules ./node_modules
 COPY --from=builder --chown=node:node /src/dist ./dist
+# The embeddable script, served as written apart from the verifier base filled in at startup.
+COPY --chown=node:node public ./public
 
 # The official image's unprivileged user.
 USER node

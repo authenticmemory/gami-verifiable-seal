@@ -1,0 +1,22 @@
+# ── Authentic Memory seal (gami-verifiable-seal) ────────────────────────────────
+# Copy to gami-app's data/caddy/conf.d/seal.caddy; the base Caddyfile already imports
+# /etc/caddy/conf.d/*.caddy. Set CADDY_SEAL_HOST in gami-app's .env (seal.authenticmemory.org in
+# prod), then reload Caddy. Defaults to seal.localhost so the block stays valid with no config.
+#
+# The container must be on the same Docker network as Caddy (docker-compose.prod.yml joins it).
+{$CADDY_SEAL_HOST:seal.localhost} {
+	# No access log, as on the public verifier: request URLs carry record hashes and the visitor's
+	# page is identified by Origin, and neither is ours to keep. The service logs path and status only.
+
+	encode zstd gzip
+
+	handle {
+		# Caddy passes Cloudflare's CF-Connecting-IP through unchanged; the service reads it for its
+		# rate limit (TRUST_PROXY=true).
+		reverse_proxy gami-seal:3000 {
+			transport http {
+				versions 1.1
+			}
+		}
+	}
+}

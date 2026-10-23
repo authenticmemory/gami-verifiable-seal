@@ -8,9 +8,11 @@ export interface Config {
   readonly databaseUrl: string;
   readonly port: number;
   readonly nodeEnv: string;
+  /** Public verifier base the seal links to, no trailing slash: <base>/r/<hex> (phase 03 R7). */
+  readonly verifierBaseUrl: string;
   /** Let localhost pages show the seal (local testing only). */
   readonly embedAllowLocalhost: boolean;
-  /** Take the client IP from X-Forwarded-For (only behind our own reverse proxy). */
+  /** Take the client IP from CF-Connecting-IP / X-Forwarded-For (only behind Cloudflare + Caddy). */
   readonly trustProxy: boolean;
 }
 
@@ -21,12 +23,17 @@ export class ConfigError extends Error {
 type Env = Readonly<Record<string, string | undefined>>;
 
 export function loadConfig(env: Env = process.env): Config {
+  // The image sets NODE_ENV=production; absent means production too, the stricter reading.
+  const nodeEnv = env.NODE_ENV?.trim() || "production";
+  const embedAllowLocalhost = bool("EMBED_ALLOW_LOCALHOST", env.EMBED_ALLOW_LOCALHOST);
   return Object.freeze({
     databaseUrl: databaseUrl(env.DATABASE_URL),
     port: port(env.PORT),
-    // The image sets NODE_ENV=production; absent means production too, the stricter reading.
-    nodeEnv: env.NODE_ENV?.trim() || "production",
-    embedAllowLocalhost: bool("EMBED_ALLOW_LOCALHOST", env.EMBED_ALLOW_LOCALHOST),
+    nodeEnv,
+    // Local testing (development, or the explicit flag the local compose sets) may link to a verifier
+    // on http://localhost; every other deployment links over https only.
+    verifierBaseUrl: verifierBaseUrl(env.VERIFIER_BASE_URL, nodeEnv !== "production" || embedAllowLocalhost),
+    embedAllowLocalhost,
     trustProxy: bool("TRUST_PROXY", env.TRUST_PROXY),
   });
 }
@@ -43,6 +50,35 @@ function databaseUrl(raw: string | undefined): string {
   if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
     throw new ConfigError("DATABASE_URL must start with postgres:// or postgresql://");
   }
+  return value;
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Absolute https URL, optionally with a path (local gami-app serves the verifier under /verify), with
+ * no query, fragment, credentials or trailing slash, so "<base>/r/<hex>" is always well formed.
+ */
+function verifierBaseUrl(raw: string | undefined, allowLocalHttp: boolean): string {
+  const value = raw?.trim();
+  if (!value) throw new ConfigError("VERIFIER_BASE_URL is required");
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError("VERIFIER_BASE_URL is not a valid URL");
+  }
+  const localHttp = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
+  if (url.protocol !== "https:" && !(localHttp && allowLocalHttp)) {
+    throw new ConfigError(
+      "VERIFIER_BASE_URL must be https (http only for localhost, when NODE_ENV is not production or EMBED_ALLOW_LOCALHOST=true)",
+    );
+  }
+  if (url.search || url.hash || value.includes("?") || value.includes("#")) {
+    throw new ConfigError("VERIFIER_BASE_URL must not have a query or fragment");
+  }
+  if (url.username || url.password) throw new ConfigError("VERIFIER_BASE_URL must not contain credentials");
+  if (value.endsWith("/")) throw new ConfigError("VERIFIER_BASE_URL must not end with a slash");
   return value;
 }
 

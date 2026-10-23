@@ -20,6 +20,10 @@ export class TtlCache<V> {
     return undefined;
   }
 
+  delete(key: string): void {
+    this.#entries.delete(key);
+  }
+
   set(key: string, value: V): void {
     this.#entries.delete(key); // re-inserting moves the key to the back of the eviction order
     if (this.#entries.size >= this.maxEntries) {

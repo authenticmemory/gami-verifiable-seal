@@ -1,0 +1,124 @@
+# Deploying the seal service
+
+The service runs on the same server as gami-app, joins gami-app's Docker network, reads GAMI's
+Postgres as a read-only role, and is reached only through gami-app's Caddy (behind Cloudflare).
+It holds no state: deploying, restarting or rolling back loses nothing but a 60-second cache.
+
+```
+visitor's page ── Cloudflare ── Caddy (gami-app) ──► gami-seal:3000 ──► postgres (gami-app), read-only
+                                 seal.<domain>          this repo
+```
+
+## Before the first deploy
+
+1. **DNS.** Create the seal host (e.g. `seal.authenticmemory.org`) in Cloudflare, proxied, pointing at
+   the same server as the verifier.
+
+2. **Read-only role.** Once, as a superuser on GAMI's database:
+
+   ```bash
+   docker exec -i <gami postgres container> \
+     psql -v ON_ERROR_STOP=1 -U <superuser> -d gami -v ro_password='<new password>' < ops/readonly-role.sql
+   ```
+
+   The role can read only the columns in `specs/reference/gami-app-contract.md`, and every
+   transaction it opens is read-only.
+
+3. **gami-app's Docker network name.** The production compose joins it as an external network:
+
+   ```bash
+   docker network ls | grep gami-net
+   ```
+
+   Expected `gami_gami-net`. If it differs, set `GAMI_DOCKER_NETWORK` in `.env`.
+
+4. **`.env`** in this repository's directory on the server (never committed):
+
+   ```bash
+   DATABASE_URL=postgres://gami_seal_ro:<password>@postgres:5432/gami
+   VERIFIER_BASE_URL=https://verify.authenticmemory.org
+   # GAMI_DOCKER_NETWORK=gami_gami-net
+   ```
+
+   `postgres` is gami-app's database service name on that network. Docker Compose reads `.env` from
+   the directory it runs in, and a variable exported in the shell wins over it; deploy from a shell
+   without stray `DATABASE_URL` / `VERIFIER_BASE_URL` exports.
+
+5. **Caddy site block.** Copy `ops/seal.caddy` to gami-app's `data/caddy/conf.d/seal.caddy`, set
+   `CADDY_SEAL_HOST=seal.authenticmemory.org` in gami-app's `.env`, and reload Caddy:
+
+   ```bash
+   docker exec <caddy container> caddy reload --config /etc/caddy/Caddyfile
+   ```
+
+   If the variable is new to Caddy's environment, recreate the Caddy container instead of reloading,
+   so it sees the variable. The block has no access log, like the verifier's.
+
+## Deploy
+
+```bash
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+The service refuses to start, with one log line naming the variable, if `DATABASE_URL` or
+`VERIFIER_BASE_URL` is missing or invalid (`http:` is refused in production).
+
+## Check it
+
+```bash
+docker compose -f docker-compose.prod.yml ps                 # STATUS: healthy
+docker compose -f docker-compose.prod.yml logs --tail 20      # "listening", password shown as ***
+curl -i https://seal.authenticmemory.org/healthz              # 200 {"status":"ok"}
+curl -sI https://seal.authenticmemory.org/badge.js            # 200, text/javascript, max-age=300
+```
+
+A real seal, as the pilot website would ask for it (the record's institution must list that site):
+
+```bash
+curl -i -H "Origin: https://memorial-archives.international" \
+  "https://seal.authenticmemory.org/api/public/badge?hash=sha256:<a real record's hash>"
+```
+
+`200 {"hash":"…"}` shows the seal; `204` hides it. The same request with another `Origin` must be
+`204`. Then open the pilot page itself and look at the seal under the media.
+
+## Roll back
+
+The service is stateless. Check out the previous commit and run the deploy command again. To take the
+seal off every site at once, stop the container: every page then renders nothing, silently.
+
+```bash
+docker compose -f docker-compose.prod.yml stop
+```
+
+## Allowing a website
+
+Operators add the institution's website in GAMI's admin dialog (website allowlist). The seal service
+picks it up within 60 seconds; there is nothing to do here.
+
+## For institutions whose pages set a Content Security Policy
+
+The seal needs the seal host in two directives:
+
+```
+script-src  https://seal.authenticmemory.org
+connect-src https://seal.authenticmemory.org
+```
+
+Without them the browser blocks the script or its request, and the seal does not appear (by design,
+silently).
+
+## The embed tag
+
+```html
+<script src="https://seal.authenticmemory.org/badge.js"
+        data-hash="sha256:<64 hex>"
+        data-lang="en"
+        async></script>
+```
+
+Place it directly under the image or video; the seal appears right after the tag. `data-file-id`
+works instead of, or together with, `data-hash`. `data-lang="de"` shows German. Tags that point at the
+old `https://verify.authenticmemory.org/badge.js` keep working only while gami-app still serves its
+own copy (roadmap open question 2).

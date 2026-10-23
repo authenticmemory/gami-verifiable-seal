@@ -22,6 +22,9 @@ function local(name: string, value: string): string {
   return value;
 }
 
+/** Verifier base used by every test that builds the app or starts the server. */
+export const TEST_VERIFIER = "https://verify.test.example";
+
 /** Same URL with a different host and port (to route through a test proxy). */
 export function withHostPort(value: string, host: string, port: number): string {
   const url = new URL(value);

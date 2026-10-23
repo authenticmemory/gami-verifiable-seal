@@ -31,8 +31,8 @@ Each folder has `plan.md` (approach, task groups, decisions taken at plan time),
 | Phase | Ends with | Status |
 |---|---|---|
 | [`01-foundation/`](01-foundation/requirements.md) | A Docker image that boots, validates its config, reaches Postgres read-only and answers `/healthz` | built 2026-10-22 (`4c6e56d`), validation all pass; not yet merged to `dev` |
-| [`02-lookup-api/`](02-lookup-api/requirements.md) | `GET /api/public/badge` answers 200 `{hash}` or 204 by the same rules as gami-app, with the DB-status validity rule | built 2026-10-22, uncommitted; all rows pass except G1 (not run) |
-| [`03-badge-delivery/`](03-badge-delivery/requirements.md) | `badge.js` (en/de) served from this service renders the seal on an allowed website; production compose joins GAMI's network | specified 2026-10-22 |
+| [`02-lookup-api/`](02-lookup-api/requirements.md) | `GET /api/public/badge` answers 200 `{hash}` or 204 by the same rules as gami-app, with the DB-status validity rule | built 2026-10-22 (`606efad`); all rows pass except G1 (not run) |
+| [`03-badge-delivery/`](03-badge-delivery/requirements.md) | `badge.js` (en/de) served from this service renders the seal on an allowed website; production compose joins GAMI's network | built locally 2026-10-22, uncommitted; not deployed |
 
 ## Also here
 

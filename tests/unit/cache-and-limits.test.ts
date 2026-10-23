@@ -36,6 +36,16 @@ describe("TtlCache", () => {
     assert.equal(cache.get("d"), 3);
   });
 
+  it("delete removes one entry and leaves the rest", () => {
+    const cache = new TtlCache<number>(60_000, 10, fakeClock().now);
+    cache.set("a", 1);
+    cache.set("b", 2);
+    cache.delete("a");
+    cache.delete("missing");
+    assert.equal(cache.get("a"), undefined);
+    assert.equal(cache.get("b"), 2);
+  });
+
   it("re-setting a key refreshes its TTL and its place in line", () => {
     const clock = fakeClock();
     const cache = new TtlCache<number>(60_000, 2, clock.now);

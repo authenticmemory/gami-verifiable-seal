@@ -30,8 +30,8 @@ questions 2, 3, 6), not code this repository can finish alone.
 
 1. `public/badge.js`: port, with the placeholder for the verifier base URL (R7) and the link built from
    it (R6). Keep the header comment documenting the tag.
-2. Diff against gami-app's file and confirm the only differences are R6 and R7. Record the diff in the
-   pull request.
+2. Diff against gami-app's file and confirm the only differences are R6 and R7, and the R3 and R8
+   amendments. Record the diff in the pull request.
 
 ### 2. Serving it
 
@@ -72,6 +72,11 @@ local, staging and production.
 **Five-minute browser cache, no versioned URL.** Institutions paste the URL once and never change it,
 so it cannot carry a version. Reversed if Subresource Integrity is adopted (open question 7), which
 needs a versioned, immutable URL.
+
+**Outcome, 2026-10-22: no dependency added.** The B rows were run by hand in the desktop app's
+built-in browser against `examples/index.html` (the Playwright plugin here had no browser installed),
+with a test-page hook that forces shadow roots open to read the links; the shipped script carries no
+hook. Automating the B rows stays open and still needs the approval below.
 
 **DOM testing needs one dev dependency, chosen at that point.** Either Playwright (already used as a
 tool in this workspace, real browser, closest to the truth) or `jsdom` (lighter, no closed Shadow DOM

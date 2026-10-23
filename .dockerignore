@@ -7,4 +7,5 @@ specs
 tests
 db
 examples
+ops
 *.md

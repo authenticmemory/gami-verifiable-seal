@@ -5,15 +5,16 @@ import { after, before, describe, it } from "node:test";
 import { createApp } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { createPool, type Pool } from "../../src/db.js";
-import { SEAL_DATABASE_URL, withHostPort } from "../support/env.js";
+import { loadBadgeScript } from "../../src/lib/badge-script.js";
+import { SEAL_DATABASE_URL, TEST_VERIFIER, withHostPort } from "../support/env.js";
 import { startTcpProxy, type TcpProxy } from "../support/tcp-proxy.js";
 
 const quiet = () => {};
 
 function appFor(databaseUrl: string) {
-  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "test" });
+  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "test", VERIFIER_BASE_URL: TEST_VERIFIER });
   const pool = createPool(config.databaseUrl, quiet);
-  return { app: createApp({ config, pool, logger: quiet }), pool };
+  return { app: createApp({ config, pool, logger: quiet, badgeScript: loadBadgeScript(TEST_VERIFIER) }), pool };
 }
 
 async function expectBody(res: Response, status: number, body: unknown) {
@@ -81,8 +82,7 @@ describe("unknown paths", () => {
   const { app, pool } = appFor(SEAL_DATABASE_URL);
   after(() => pool.end());
 
-  // /badge.js arrives in phase 03; until then it is not served at all.
-  for (const path of ["/", "/badge.js", "/api/public/badge/extra", "/healthz/extra"]) {
+  for (const path of ["/", "/badge.js/x", "/badge", "/public/badge.js", "/api/public/badge/extra", "/healthz/extra"]) {
     it(`GET ${path} is an empty 404`, async () => {
       const res = await app.request(path);
       assert.equal(res.status, 404);

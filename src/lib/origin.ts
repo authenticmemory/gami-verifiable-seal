@@ -9,8 +9,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export function embedOriginAllowed(
   origin: string | null | undefined,
-  domains: readonly string[],
-  { allowLocalhost = false }: { allowLocalhost?: boolean } = {},
+  domains: readonly string[]
 ): boolean {
   if (!origin || origin === "null") return false;
   let url: URL;
@@ -20,8 +19,6 @@ export function embedOriginAllowed(
     return false;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
-  // The local-testing exception only ADDS permission; a listed localhost still matches below.
-  if (allowLocalhost && LOCAL_HOSTS.has(url.hostname)) return true;
   return websiteMatches(url.hostname, domains);
 }
 

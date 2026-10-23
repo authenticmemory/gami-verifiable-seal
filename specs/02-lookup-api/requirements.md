@@ -147,6 +147,15 @@ oldest evicted first. Negative entries are what make a flood of invented keys co
 per minute. So an operator's change to a website list, or a record changing status, shows within 60
 seconds.
 
+**R19 — A website the cached answer does not list triggers a throttled re-read.** On a cache hit for a
+*record* whose websites do not include the asking page, the entry is dropped and the database read
+again, but only if the cached answer is at least **10 seconds** old; younger, the answer is a `204`
+from the cache. So a website an operator just added sees its seal within 10 seconds, while a copied
+tag on a busy site, or forged origins, cost at most one read per record per 10 seconds and cannot keep
+emptying the listed site's cache. A cached "no record" is not about websites and keeps its full 60
+seconds. A *removed* website keeps its seal until the next re-read: at most 60 seconds, sooner if any
+unlisted site asks after 10. (Added 2026-10-22 at the owner's request.)
+
 ---
 
 ## Not in this phase

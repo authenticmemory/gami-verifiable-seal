@@ -6,8 +6,9 @@ import { createApp } from "../../src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { createPool, type Pool } from "../../src/db.js";
 import type { Level } from "../../src/log.js";
+import { loadBadgeScript } from "../../src/lib/badge-script.js";
 import { recordQuery } from "../../src/lib/records.js";
-import { SEAL_DATABASE_URL, withHostPort } from "../support/env.js";
+import { SEAL_DATABASE_URL, TEST_VERIFIER, withHostPort } from "../support/env.js";
 import { Fixtures, randomFileId, randomHash } from "../support/fixtures.js";
 import { startTcpProxy } from "../support/tcp-proxy.js";
 
@@ -35,7 +36,7 @@ interface Harness {
 function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_URL): Harness {
   let now = 1_700_000_000_000;
   const logs: Harness["logs"] = [];
-  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "production", EMBED_ALLOW_LOCALHOST: "false", ...env });
+  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "production", EMBED_ALLOW_LOCALHOST: "false", VERIFIER_BASE_URL: TEST_VERIFIER, ...env });
   const pool = createPool(databaseUrl, () => {});
   pools.push(pool);
   const app = createApp({
@@ -43,6 +44,7 @@ function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_U
     pool,
     logger: (level, msg, fields = {}) => { logs.push({ level, msg, fields }); },
     clock: () => now,
+    badgeScript: loadBadgeScript(TEST_VERIFIER),
   });
   return {
     logs,
@@ -61,6 +63,9 @@ async function expectAnswer(res: Response, want: { status: number; body?: unknow
   assert.equal(res.headers.get("access-control-allow-origin"), want.acao);
   assert.equal(res.headers.get("vary"), "Origin");
   assert.equal(res.headers.get("cache-control"), want.cache);
+  // Phase 03 R14, on every answer.
+  assert.equal(res.headers.get("cross-origin-resource-policy"), "cross-origin");
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   const text = await res.text();
   if (want.body === undefined) assert.equal(text, "", "empty body");
   else assert.deepEqual(JSON.parse(text), want.body);
@@ -231,28 +236,66 @@ describe("website check (R11–R13)", () => {
 });
 
 describe("cache (R18)", () => {
-  it("a website list change shows after the 60 s TTL, not before", async () => {
+  // These tests change the database between requests and observe which answer comes back: a stale
+  // answer proves the cache was used, a fresh one proves it was re-read.
+
+  it("a newly listed website sees the seal after the 10 s re-check, not before", async () => {
     const h = harness();
     const inst = await fx.institution(["before-test.example"]);
     const hash = randomHash();
     await fx.record({ institutionId: inst, hash });
-    const after = "https://after-test.example";
+    const added = "https://after-test.example";
 
-    await expectAnswer(await h.get(`hash=${hash}`, after), noSeal(after));
-    await fx.setDomains(inst, ["after-test.example"]);
-    h.advance(59_000);
-    await expectAnswer(await h.get(`hash=${hash}`, after), noSeal(after));
-    h.advance(1_000);
-    await expectAnswer(await h.get(`hash=${hash}`, after), seal(hash, after));
+    await expectAnswer(await h.get(`hash=${hash}`, added), noSeal(added)); // read at t0, cached
+    await fx.setDomains(inst, ["before-test.example", "after-test.example"]);
+    h.advance(9_999);
+    await expectAnswer(await h.get(`hash=${hash}`, added), noSeal(added)); // within 10 s: no re-read
+    h.advance(1);
+    await expectAnswer(await h.get(`hash=${hash}`, added), seal(hash, added)); // re-read, now listed
   });
 
-  it("a record that appears is found after the negative TTL", async () => {
+  it("mismatches inside the 10 s window neither re-read nor empty the listed site's cache", async () => {
+    const h = harness();
+    const inst = await fx.institution(["listed-test.example"]);
+    const hash = randomHash();
+    await fx.record({ institutionId: inst, hash });
+    const listed = "https://listed-test.example";
+
+    await expectAnswer(await h.get(`hash=${hash}`, listed), seal(hash, listed)); // read at t0
+    await fx.setDomains(inst, []); // removed in the database; the cache does not know yet
+    h.advance(5_000);
+    for (let i = 0; i < 5; i++) await expectAnswer(await h.get(`hash=${hash}`, OTHER), noSeal(OTHER));
+    // Had any of those cleared the entry, this would re-read and find the site removed.
+    await expectAnswer(await h.get(`hash=${hash}`, listed), seal(hash, listed));
+
+    h.advance(5_000); // t0 + 10 s: the next mismatch re-reads and sees the removal
+    await expectAnswer(await h.get(`hash=${hash}`, OTHER), noSeal(OTHER));
+    await expectAnswer(await h.get(`hash=${hash}`, listed), noSeal(listed));
+  });
+
+  it("a removed website keeps its seal until the 60 s TTL when no other site asks", async () => {
+    const h = harness();
+    const inst = await fx.institution(["removed-test.example"]);
+    const hash = randomHash();
+    await fx.record({ institutionId: inst, hash });
+    const removed = "https://removed-test.example";
+
+    await expectAnswer(await h.get(`hash=${hash}`, removed), seal(hash, removed));
+    await fx.setDomains(inst, null);
+    h.advance(59_999);
+    await expectAnswer(await h.get(`hash=${hash}`, removed), seal(hash, removed));
+    h.advance(1);
+    await expectAnswer(await h.get(`hash=${hash}`, removed), noSeal(removed));
+  });
+
+  it("a cached 'no record' is not re-read early: a record that appears is found after the 60 s TTL", async () => {
     const h = harness();
     const hash = randomHash();
     await expectAnswer(await h.get(`hash=${hash}`), noSeal());
     await fx.record({ institutionId: siteInst, hash });
+    h.advance(30_000);
     await expectAnswer(await h.get(`hash=${hash}`), noSeal());
-    h.advance(60_000);
+    h.advance(30_000);
     await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
   });
 });

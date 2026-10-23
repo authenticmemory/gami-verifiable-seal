@@ -52,8 +52,14 @@ keys, or is already processed, it takes the first `script[data-hash]` or `script
 marked `data-gami-done`. It marks the tag it uses with `data-gami-done`, so several seals on one page
 each render once.
 
-**R3 — Reading attributes.** Values are trimmed. No hash and no file id: exit silently, no request.
-The hash is sent as written; the API normalises it.
+**R3 — Reading attributes.** Values are trimmed, then checked with the API's own rules: a `data-hash`
+that is not 64 hex characters (with or without `sha256:`, any case) or a `data-file-id` over 100
+characters counts as absent. No valid key left: exit silently, **no request**. A valid hash is sent as
+written; the API normalises it.
+
+Amended 2026-10-22 after the browser check: sent as written, a malformed hash drew the API's `400`,
+which the browser prints as a red "Failed to load resource" on the institution's page. gami-app's
+script has the same behaviour.
 
 **R4 — `data-file-url`.** Kept only if it parses as a URL with `https:`. It is **never** sent to the
 API. It is appended to the verifier link as `?src=<encodeURIComponent(url)>`; the verifier decides
@@ -71,14 +77,20 @@ links correctly.
 **R7 — The verifier base URL is configuration.** `VERIFIER_BASE_URL` is required from this phase. It
 must be an absolute `https:` URL with no query, fragment or trailing slash; an `http:` URL is accepted
 only for `localhost` / `127.0.0.1` when `NODE_ENV` is not `production`. It may carry a path (local
-gami-app serves the verifier at `http://localhost:3000/verify`). At startup the service writes it into
+gami-app serves the verifier at `http://localhost:3000/verify`). `http:` is also accepted for
+localhost when `EMBED_ALLOW_LOCALHOST=true`, because the local Docker stack runs with
+`NODE_ENV=production` and turns on local testing with that flag (amended 2026-10-22). At startup the service writes it into
 the script in place of a single placeholder, as a JSON string literal. If the placeholder is not found
 exactly once, the service refuses to start.
 
 ### Rendering
 
-**R8 — Isolation.** The seal lives in a `display:block` host `<span>` with a **closed** Shadow DOM
-(falling back to the plain element where Shadow DOM is unavailable). Every node is built with
+**R8 — Isolation.** The seal lives in a host `<span>` with a **closed** Shadow DOM (falling back to
+the plain element where Shadow DOM is unavailable). The host element itself sits in the page, outside
+the shadow root, so page rules such as `span { border: … }` reach it; it therefore carries inline
+`all: initial !important; display: block !important`, which no page stylesheet can override. (Amended
+2026-10-22: the browser check showed a host-page `span` border around the seal; gami-app's script has
+the same gap.) Every node is built with
 `createElement` / `createElementNS` and `textContent`. No `innerHTML`, no `eval`, no inline event
 handlers, no `document.write`.
 

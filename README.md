@@ -7,8 +7,23 @@ writes to it.
 Start with [`specs/README.md`](specs/README.md): the mission, the stack, the roadmap, and one folder per
 phase (`plan.md`, `requirements.md`, `validation.md`).
 
-**Status:** phase 02 (lookup API) — `/healthz` and `GET /api/public/badge` work. `badge.js` (phase 03)
-is not built yet.
+**Status:** phase 03 (badge & delivery) — `/healthz`, `GET /api/public/badge` and `GET /badge.js`
+work locally; production deployment is described in [`DEPLOY.md`](DEPLOY.md) and not yet done.
+
+## The embed tag
+
+What an institution pastes directly under an image or video:
+
+```html
+<script src="https://seal.authenticmemory.org/badge.js"
+        data-hash="sha256:<64 hex>"
+        data-lang="en"
+        async></script>
+```
+
+`data-file-id="<id>"` works instead of, or together with, `data-hash`. `data-lang="de"` shows German.
+`data-file-url="https://…"` (optional) is passed to the verifier as a preview link. Locally the `src` is
+`http://localhost:3100/badge.js`.
 
 ## Run it with Docker
 
@@ -36,6 +51,29 @@ curl -i -H "Origin: https://memorial-archives.example" "http://127.0.0.1:3100/ap
 `200 {"hash":"sha256:…"}` means the seal shows; `204` (empty) means it does not. Try another origin,
 `file_id=FILE-1001`, or the hashes described in `db/02-fixture-seed.sql`.
 
+### See the seal in a browser
+
+```bash
+cd examples && python3 -m http.server 8080
+```
+
+Open `http://localhost:8080` (not `file://`, which sends `Origin: null` and never gets a seal). Each
+example says what you should see. "Check" links to `VERIFIER_BASE_URL`, by default gami-app's
+`npm run dev` verifier at `http://localhost:3000/verify`.
+
+### Against gami-app's local records
+
+To try a real record (say `sha256:c3215357…`) from gami-app's dev database instead of the sample data,
+create the read-only role there once (`ops/readonly-role.sql`, see `DEPLOY.md`), then point the service
+at it. gami-app's dev Postgres listens on `127.0.0.1:5433`; from inside the container that is
+`host.docker.internal`:
+
+```bash
+SEAL_DATABASE_URL=postgres://gami_seal_ro:<password>@host.docker.internal:5433/gami docker compose up -d seal
+```
+
+Local stacks let `localhost` pages through, so the record's institution needs no website listed.
+
 To start from an empty database again (the `db/` scripts only run on a fresh volume):
 
 ```bash
@@ -60,11 +98,10 @@ Environment variables only. The service refuses to start, naming the variable, i
 |---|---|---|---|
 | `DATABASE_URL` | yes | | Postgres connection string. Use the read-only role. |
 | `PORT` | no | `3000` | Listen port |
+| `VERIFIER_BASE_URL` | yes | | Where "Check" links: `<base>/r/<hex>`. https, no trailing slash (http localhost only for local testing). |
 | `EMBED_ALLOW_LOCALHOST` | no | `false` | Let `localhost` pages show the seal. Local testing only. |
 | `TRUST_PROXY` | no | `false` | Take the client IP from `CF-Connecting-IP`, then the rightmost `X-Forwarded-For`. Only behind Cloudflare + Caddy. |
 | `NODE_ENV` | no | `production` | Anything else also allows localhost pages. |
-
-`VERIFIER_BASE_URL` becomes required in phase 03.
 
 ## Scripts
 
@@ -86,6 +123,9 @@ role (only to create and delete their own fixtures). Override with `SEAL_DATABAS
 ```
 src/            server.ts (entry, signals) · app.ts · config.ts · db.ts · log.ts · routes/ · lib/ (seal rules)
 tests/          unit/ · integration/ · support/
+public/         badge.js, served with the verifier base filled in at startup
+examples/       a local page with one tag per case
+ops/            for the operator: read-only role SQL, Caddy site block
 db/             LOCAL FIXTURE ONLY: schema copy, sample data, read-only role
 specs/          the contract this code is built against
 ```

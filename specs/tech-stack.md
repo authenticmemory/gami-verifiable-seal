@@ -71,7 +71,6 @@ Inherited from gami-app's `tech-stack.md`, where each was learnt the hard way:
 |---|---|---|---|
 | `DATABASE_URL` | yes | none | Postgres connection string; the role should be the read-only one |
 | `PORT` | no | `3000` | Listen port inside the container |
-| `VERIFIER_BASE_URL` | yes | none | Public verifier base, e.g. `https://verify.authenticmemory.org`; https, no trailing slash; `http://localhost…` only when `NODE_ENV` is not production or `EMBED_ALLOW_LOCALHOST=true` |
-| `EMBED_ALLOW_LOCALHOST` | no | `false` | Let `localhost` / `127.0.0.1` / `[::1]` pages show the seal, for local testing only |
+| `VERIFIER_BASE_URL` | yes | none | Public verifier base, e.g. `https://verify.authenticmemory.org`; https, no trailing slash; `http://localhost…` only when `NODE_ENV` is not production |
 | `TRUST_PROXY` | no | `false` | Take the client IP from `CF-Connecting-IP`, then the rightmost `X-Forwarded-For` (set only behind Cloudflare + Caddy) |
-| `NODE_ENV` | no | `production` in the image | `development` also allows localhost origins, as in gami-app |
+| `NODE_ENV` | no | `production` in the image | Anything else also accepts an `http://localhost` `VERIFIER_BASE_URL`. It does not let localhost pages show the seal |

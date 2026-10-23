@@ -25,22 +25,18 @@ describe("embedOriginAllowed", () => {
 
   it("never passes missing, opaque and non-web origins (from gami-app)", () => {
     for (const origin of [null, undefined, "", "null", "file://", "chrome-extension://abc", "not a url", "ftp://example.org"]) {
-      assert.equal(embedOriginAllowed(origin, ["example.org"], { allowLocalhost: true }), false, String(origin));
+      assert.equal(embedOriginAllowed(origin, ["example.org"]), false, String(origin));
     }
   });
 
-  it("passes localhost only when explicitly allowed (from gami-app)", () => {
+  it("has no localhost exception: local pages pass only when listed", () => {
     for (const origin of ["http://localhost:8080", "http://127.0.0.1:5500", "http://[::1]:3000"]) {
-      assert.equal(embedOriginAllowed(origin, ["example.org"]), false, `${origin} by default`);
-      assert.equal(embedOriginAllowed(origin, [], { allowLocalhost: true }), true, `${origin} when allowed`);
+      assert.equal(embedOriginAllowed(origin, ["example.org"]), false, origin);
+      assert.equal(embedOriginAllowed(origin, []), false, `${origin}, empty list`);
     }
     assert.equal(embedOriginAllowed("http://localhost:8080", ["localhost"]), true, "listed localhost");
     assert.equal(embedOriginAllowed("http://localhost:8080", ["locahost"]), false, "a typo does not match");
-  });
-
-  it("the localhost exception only adds: listed domains still match with it on", () => {
-    assert.equal(embedOriginAllowed("https://example.org", ["example.org"], { allowLocalhost: true }), true);
-    assert.equal(embedOriginAllowed("https://other.org", ["example.org"], { allowLocalhost: true }), false);
+    assert.equal(embedOriginAllowed("http://seal-test.localhost:8080", ["seal-test.localhost"]), true, "listed *.localhost name");
   });
 
   it("ignores ports and case", () => {

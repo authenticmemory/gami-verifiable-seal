@@ -5,8 +5,6 @@
 // site the institution did not list renders nothing. Entries are read as stored: gami-app normalises
 // them on save (lowercase hostname, or "*.example.org" for subdomains only).
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
 export function embedOriginAllowed(
   origin: string | null | undefined,
   domains: readonly string[]

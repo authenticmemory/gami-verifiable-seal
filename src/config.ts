@@ -10,8 +10,6 @@ export interface Config {
   readonly nodeEnv: string;
   /** Public verifier base the seal links to, no trailing slash: <base>/r/<hex> (phase 03 R7). */
   readonly verifierBaseUrl: string;
-  /** Let localhost pages show the seal (local testing only). */
-  readonly embedAllowLocalhost: boolean;
   /** Take the client IP from CF-Connecting-IP / X-Forwarded-For (only behind Cloudflare + Caddy). */
   readonly trustProxy: boolean;
 }
@@ -25,15 +23,13 @@ type Env = Readonly<Record<string, string | undefined>>;
 export function loadConfig(env: Env = process.env): Config {
   // The image sets NODE_ENV=production; absent means production too, the stricter reading.
   const nodeEnv = env.NODE_ENV?.trim() || "production";
-  const embedAllowLocalhost = bool("EMBED_ALLOW_LOCALHOST", env.EMBED_ALLOW_LOCALHOST);
   return Object.freeze({
     databaseUrl: databaseUrl(env.DATABASE_URL),
     port: port(env.PORT),
     nodeEnv,
     // Local testing (development, or the explicit flag the local compose sets) may link to a verifier
     // on http://localhost; every other deployment links over https only.
-    verifierBaseUrl: verifierBaseUrl(env.VERIFIER_BASE_URL, nodeEnv !== "production" || embedAllowLocalhost),
-    embedAllowLocalhost,
+    verifierBaseUrl: verifierBaseUrl(env.VERIFIER_BASE_URL, nodeEnv !== "production"),
     trustProxy: bool("TRUST_PROXY", env.TRUST_PROXY),
   });
 }
@@ -71,7 +67,7 @@ function verifierBaseUrl(raw: string | undefined, allowLocalHttp: boolean): stri
   const localHttp = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
   if (url.protocol !== "https:" && !(localHttp && allowLocalHttp)) {
     throw new ConfigError(
-      "VERIFIER_BASE_URL must be https (http only for localhost, when NODE_ENV is not production or EMBED_ALLOW_LOCALHOST=true)",
+      "VERIFIER_BASE_URL must be https (http only for localhost, when NODE_ENV is not production)",
     );
   }
   if (url.search || url.hash || value.includes("?") || value.includes("#")) {

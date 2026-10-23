@@ -96,9 +96,12 @@ means the seal shows nowhere.
 Entries are read as stored; gami-app normalises them on save and this service does not re-validate
 them.
 
-**R13 — The localhost exception only adds.** `localhost`, `127.0.0.1` and `[::1]` origins pass when
-`NODE_ENV` is not `production` or `EMBED_ALLOW_LOCALHOST=true`. A listed domain still matches normally
-either way. `EMBED_ALLOW_LOCALHOST` is never set in production.
+**R13 — No localhost exception.** `localhost`, `127.0.0.1` and `[::1]` pages get the seal only when
+listed, like any other website, whatever `NODE_ENV` is. For local testing, list a `*.localhost` name
+(e.g. `seal-test.localhost`): gami-app's admin dialog accepts it (it refuses a bare `localhost`, which
+has no dot), and browsers resolve every `*.localhost` name to the local machine. (Amended 2026-10-23:
+the first version let localhost pages through outside production or with `EMBED_ALLOW_LOCALHOST=true`;
+the owner removed the exception and the variable.)
 
 ### Responses
 

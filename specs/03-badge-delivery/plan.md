@@ -51,8 +51,8 @@ questions 2, 3, 6), not code this repository can finish alone.
 
 ### 4. Local end-to-end
 
-1. `examples/index.html` (R19) and fixture rows it needs, with `localhost` allowed through
-   `EMBED_ALLOW_LOCALHOST=true` in the local compose file.
+1. `examples/index.html` (R19) and fixture rows it needs. Since the localhost exception was removed
+   (02 R13, 2026-10-23), the page must be opened on a listed name such as `seal-test.localhost`.
 2. README section: run compose, serve the example on port 8080, what you should see.
 
 ### 5. Production

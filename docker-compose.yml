@@ -34,10 +34,10 @@ services:
       # database instead, e.g. gami-app's dev Postgres (README → "Against gami-app's local records").
       DATABASE_URL: ${SEAL_DATABASE_URL:-}
       PORT: "3000"
-      # Where "Check" links: gami-app's verifier under `npm run dev` (http is accepted only because
-      # EMBED_ALLOW_LOCALHOST is on, which this local stack sets and production never does).
+      # Where "Check" links: gami-app's verifier under `npm run dev`. An http://localhost verifier is
+      # accepted only outside production, hence NODE_ENV=development for this local stack.
       VERIFIER_BASE_URL: ${VERIFIER_BASE_URL:-}
-      EMBED_ALLOW_LOCALHOST: "true"
+      NODE_ENV: development
       TRUST_PROXY: "false"
     ports:
       - "127.0.0.1:3100:3000"

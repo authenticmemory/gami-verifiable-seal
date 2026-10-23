@@ -8,6 +8,7 @@ import { createPool, type Pool } from "../../src/db.js";
 import type { Level } from "../../src/log.js";
 import { loadBadgeScript } from "../../src/lib/badge-script.js";
 import { recordQuery } from "../../src/lib/records.js";
+import { CACHE_TTL_MS, RECHECK_MS } from "../../src/routes/badge.js";
 import { SEAL_DATABASE_URL, TEST_VERIFIER, withHostPort } from "../support/env.js";
 import { Fixtures, randomFileId, randomHash } from "../support/fixtures.js";
 import { startTcpProxy } from "../support/tcp-proxy.js";
@@ -36,7 +37,7 @@ interface Harness {
 function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_URL): Harness {
   let now = 1_700_000_000_000;
   const logs: Harness["logs"] = [];
-  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "production", EMBED_ALLOW_LOCALHOST: "false", VERIFIER_BASE_URL: TEST_VERIFIER, ...env });
+  const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "production", VERIFIER_BASE_URL: TEST_VERIFIER, ...env });
   const pool = createPool(databaseUrl, () => {});
   pools.push(pool);
   const app = createApp({
@@ -222,16 +223,20 @@ describe("website check (R11–R13)", () => {
     await expectAnswer(await h.get(`hash=${shared}`, "https://co-archive-test.example"), seal(shared, "https://co-archive-test.example"));
   });
 
-  it("localhost passes only with EMBED_ALLOW_LOCALHOST=true in production", async () => {
-    const local = "http://localhost:8080";
-    await expectAnswer(await h.get(`hash=${hash}`, local), noSeal(local));
-    const allowed = harness({ EMBED_ALLOW_LOCALHOST: "true" });
-    await expectAnswer(await allowed.get(`hash=${hash}`, local), seal(hash, local));
+  it("localhost pages get no seal unless listed, in production and in development", async () => {
+    const dev = harness({ NODE_ENV: "development" });
+    for (const local of ["http://localhost:8080", "http://127.0.0.1:5500", "http://[::1]:3000"]) {
+      await expectAnswer(await h.get(`hash=${hash}`, local), noSeal(local));
+      await expectAnswer(await dev.get(`hash=${hash}`, local), noSeal(local));
+    }
   });
 
-  it("localhost passes outside production without the flag", async () => {
-    const dev = harness({ NODE_ENV: "development" });
-    await expectAnswer(await dev.get(`hash=${hash}`, "http://127.0.0.1:5500"), seal(hash, "http://127.0.0.1:5500"));
+  it("a listed *.localhost name works like any website (local testing)", async () => {
+    const inst = await fx.institution(["seal-test.localhost"]);
+    const local = randomHash();
+    await fx.record({ institutionId: inst, hash: local });
+    await expectAnswer(await h.get(`hash=${local}`, "http://seal-test.localhost:8080"), seal(local, "http://seal-test.localhost:8080"));
+    await expectAnswer(await h.get(`hash=${local}`, "http://localhost:8080"), noSeal("http://localhost:8080"));
   });
 });
 
@@ -239,7 +244,7 @@ describe("cache (R18)", () => {
   // These tests change the database between requests and observe which answer comes back: a stale
   // answer proves the cache was used, a fresh one proves it was re-read.
 
-  it("a newly listed website sees the seal after the 10 s re-check, not before", async () => {
+  it("a newly listed website sees the seal after the re-check interval, not before", async () => {
     const h = harness();
     const inst = await fx.institution(["before-test.example"]);
     const hash = randomHash();
@@ -248,13 +253,13 @@ describe("cache (R18)", () => {
 
     await expectAnswer(await h.get(`hash=${hash}`, added), noSeal(added)); // read at t0, cached
     await fx.setDomains(inst, ["before-test.example", "after-test.example"]);
-    h.advance(9_999);
+    h.advance(RECHECK_MS - 1);
     await expectAnswer(await h.get(`hash=${hash}`, added), noSeal(added)); // within 10 s: no re-read
     h.advance(1);
     await expectAnswer(await h.get(`hash=${hash}`, added), seal(hash, added)); // re-read, now listed
   });
 
-  it("mismatches inside the 10 s window neither re-read nor empty the listed site's cache", async () => {
+  it("mismatches inside the re-check interval neither re-read nor empty the listed site's cache", async () => {
     const h = harness();
     const inst = await fx.institution(["listed-test.example"]);
     const hash = randomHash();
@@ -263,17 +268,17 @@ describe("cache (R18)", () => {
 
     await expectAnswer(await h.get(`hash=${hash}`, listed), seal(hash, listed)); // read at t0
     await fx.setDomains(inst, []); // removed in the database; the cache does not know yet
-    h.advance(5_000);
+    h.advance(RECHECK_MS / 2);
     for (let i = 0; i < 5; i++) await expectAnswer(await h.get(`hash=${hash}`, OTHER), noSeal(OTHER));
     // Had any of those cleared the entry, this would re-read and find the site removed.
     await expectAnswer(await h.get(`hash=${hash}`, listed), seal(hash, listed));
 
-    h.advance(5_000); // t0 + 10 s: the next mismatch re-reads and sees the removal
+    h.advance(RECHECK_MS / 2); // t0 + RECHECK_MS: the next mismatch re-reads and sees the removal
     await expectAnswer(await h.get(`hash=${hash}`, OTHER), noSeal(OTHER));
     await expectAnswer(await h.get(`hash=${hash}`, listed), noSeal(listed));
   });
 
-  it("a removed website keeps its seal until the 60 s TTL when no other site asks", async () => {
+  it("a removed website keeps its seal until the cache TTL when no other site asks", async () => {
     const h = harness();
     const inst = await fx.institution(["removed-test.example"]);
     const hash = randomHash();
@@ -282,20 +287,20 @@ describe("cache (R18)", () => {
 
     await expectAnswer(await h.get(`hash=${hash}`, removed), seal(hash, removed));
     await fx.setDomains(inst, null);
-    h.advance(59_999);
+    h.advance(CACHE_TTL_MS - 1);
     await expectAnswer(await h.get(`hash=${hash}`, removed), seal(hash, removed));
     h.advance(1);
     await expectAnswer(await h.get(`hash=${hash}`, removed), noSeal(removed));
   });
 
-  it("a cached 'no record' is not re-read early: a record that appears is found after the 60 s TTL", async () => {
+  it("a cached 'no record' is not re-read early: a record that appears is found after the cache TTL", async () => {
     const h = harness();
     const hash = randomHash();
     await expectAnswer(await h.get(`hash=${hash}`), noSeal());
     await fx.record({ institutionId: siteInst, hash });
-    h.advance(30_000);
+    h.advance(CACHE_TTL_MS - 1);
     await expectAnswer(await h.get(`hash=${hash}`), noSeal());
-    h.advance(30_000);
+    h.advance(1);
     await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
   });
 });

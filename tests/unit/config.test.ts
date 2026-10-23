@@ -14,7 +14,6 @@ describe("loadConfig", () => {
       verifierBaseUrl: V,
       port: 3000,
       nodeEnv: "production",
-      embedAllowLocalhost: false,
       trustProxy: false,
     });
   });
@@ -29,13 +28,11 @@ describe("loadConfig", () => {
       VERIFIER_BASE_URL: "https://verify.example/sub/path",
       PORT: "8080",
       NODE_ENV: "development",
-      EMBED_ALLOW_LOCALHOST: "true",
       TRUST_PROXY: "true",
     });
     assert.equal(config.databaseUrl, DB);
     assert.equal(config.port, 8080);
     assert.equal(config.nodeEnv, "development");
-    assert.equal(config.embedAllowLocalhost, true);
     assert.equal(config.trustProxy, true);
     assert.equal(config.verifierBaseUrl, "https://verify.example/sub/path");
   });
@@ -54,8 +51,6 @@ describe("loadConfig", () => {
     ["PORT not a number", { ...BASE, PORT: "abc" }, /PORT must be/],
     ["PORT fractional", { ...BASE, PORT: "80.5" }, /PORT must be/],
     ["PORT negative", { ...BASE, PORT: "-1" }, /PORT must be/],
-    ["EMBED_ALLOW_LOCALHOST=yes", { ...BASE, EMBED_ALLOW_LOCALHOST: "yes" }, /EMBED_ALLOW_LOCALHOST must be "true" or "false"/],
-    ["EMBED_ALLOW_LOCALHOST=1", { ...BASE, EMBED_ALLOW_LOCALHOST: "1" }, /EMBED_ALLOW_LOCALHOST must be/],
     ["TRUST_PROXY=TRUE", { ...BASE, TRUST_PROXY: "TRUE" }, /TRUST_PROXY must be "true" or "false"/],
   ];
   for (const [name, env, message] of refusals) {
@@ -102,9 +97,13 @@ describe("VERIFIER_BASE_URL (phase 03 R7)", () => {
     refuses("javascript:alert(1)", /must be https/);
   });
 
-  it("accepts http://localhost only for local testing", () => {
+  it("an old EMBED_ALLOW_LOCALHOST=true in the environment no longer allows an http verifier in production", () => {
+    refuses("http://localhost:3000/verify", /must be https/, { EMBED_ALLOW_LOCALHOST: "true" });
+  });
+
+  it("accepts http://localhost only outside production", () => {
     assert.equal(verifier("http://localhost:3000/verify", { NODE_ENV: "development" }), "http://localhost:3000/verify");
-    assert.equal(verifier("http://127.0.0.1:3000/verify", { EMBED_ALLOW_LOCALHOST: "true" }), "http://127.0.0.1:3000/verify");
+    assert.equal(verifier("http://127.0.0.1:3000/verify", { NODE_ENV: "development" }), "http://127.0.0.1:3000/verify");
     refuses("http://verify.example", /must be https/, { NODE_ENV: "development" });
   });
 });

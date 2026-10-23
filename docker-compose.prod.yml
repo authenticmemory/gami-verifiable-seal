@@ -23,7 +23,6 @@ services:
       VERIFIER_BASE_URL: ${VERIFIER_BASE_URL:?set VERIFIER_BASE_URL in .env}
       # Behind Cloudflare + Caddy: the client IP comes from CF-Connecting-IP.
       TRUST_PROXY: "true"
-      EMBED_ALLOW_LOCALHOST: "false"
     networks:
       - gami-net
     restart: unless-stopped

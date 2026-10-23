@@ -22,8 +22,8 @@ legitimately change.** In none of those cases was the code wrong; the tests were
    unless `TEST_DATABASE_URL` names a database on `localhost` or the compose service. A seal test that
    inserts rows into GAMI's real database is an incident.
 3. **Scope every query to the fixture.** Fixture rows use ids and hashes generated per test run.
-4. **Never rely on a default you also control.** Set `EMBED_ALLOW_LOCALHOST`, `NODE_ENV` and the cache
-   TTL explicitly in tests that depend on them.
+4. **Never rely on a default you also control.** Set `NODE_ENV` explicitly, and take the cache TTL
+   and re-check interval from their exported constants, in tests that depend on them.
 5. **Judge commands by exit code**, not by reading output. A typecheck that prints errors and exits 0
    through a pipe is a pass nobody earned.
 6. **Assert the whole response, not just the status.** For this service the headers (`Access-Control-Allow-Origin`,

@@ -50,8 +50,8 @@ reviewers (how it looks, how the German reads), so it gets its own phase.
 
 ### 3. Website check
 
-1. `src/lib/origin.ts`: `embedOriginAllowed(origin, domains, { allowLocalhost })`, ported verbatim
-   from gami-app's matching rules (R12, R13).
+1. `src/lib/origin.ts`: `embedOriginAllowed(origin, domains)`, ported from gami-app's matching rules
+   (R12), without its localhost exception (R13, amended 2026-10-23).
 2. Unit tests ported from gami-app's `tests/unit/domain-list.test.ts` (the matching cases only, not
    normalisation of entries, which is gami-app's save path).
 

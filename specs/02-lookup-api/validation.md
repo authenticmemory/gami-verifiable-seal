@@ -38,7 +38,7 @@ never through the service's read-only pool ([`testing.md`](../testing.md) rules 
 | A16 | Missing, `null`, `file://`, malformed origins → `204` | integration | pass `606efad`: unit and `badge.test.ts` (`Access-Control-Allow-Origin: *` when missing or `null`) |
 | A17 | `NULL` and empty `embed_domains` → `204` everywhere | integration | pass `606efad`: `badge.test.ts` |
 | A18 | Two institutions on one hash: either one's domain shows the seal | integration | pass `606efad`: `badge.test.ts` |
-| A19 | Localhost passes with `EMBED_ALLOW_LOCALHOST=true`, fails with it `false` and `NODE_ENV=production` | integration, both set explicitly | pass `606efad`: `badge.test.ts`, also `NODE_ENV=development` without the flag |
+| A19 | Localhost pages get no seal unless listed, in production and development; a listed `*.localhost` name works | integration | pass (uncommitted, `feat/03-badge-delivery`): `badge.test.ts` and `origin.test.ts` after the R13 amendment (the `606efad` run tested the removed exception) |
 
 ## Automated — responses, cache, limits
 

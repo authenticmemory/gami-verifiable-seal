@@ -72,7 +72,9 @@ at it. gami-app's dev Postgres listens on `127.0.0.1:5433`; from inside the cont
 SEAL_DATABASE_URL=postgres://gami_seal_ro:<password>@host.docker.internal:5433/gami docker compose up -d seal
 ```
 
-Local stacks let `localhost` pages through, so the record's institution needs no website listed.
+Pages on `localhost` get the seal only if listed, like any website. gami-app's admin dialog refuses a
+bare `localhost`, so list a `*.localhost` name instead, e.g. `seal-test.localhost`, and open your test
+page at `http://seal-test.localhost:8080`: browsers resolve every `*.localhost` name to your machine.
 
 To start from an empty database again (the `db/` scripts only run on a fresh volume):
 
@@ -99,9 +101,8 @@ Environment variables only. The service refuses to start, naming the variable, i
 | `DATABASE_URL` | yes | | Postgres connection string. Use the read-only role. |
 | `PORT` | no | `3000` | Listen port |
 | `VERIFIER_BASE_URL` | yes | | Where "Check" links: `<base>/r/<hex>`. https, no trailing slash (http localhost only for local testing). |
-| `EMBED_ALLOW_LOCALHOST` | no | `false` | Let `localhost` pages show the seal. Local testing only. |
 | `TRUST_PROXY` | no | `false` | Take the client IP from `CF-Connecting-IP`, then the rightmost `X-Forwarded-For`. Only behind Cloudflare + Caddy. |
-| `NODE_ENV` | no | `production` | Anything else also allows localhost pages. |
+| `NODE_ENV` | no | `production` | Anything else also accepts an `http://localhost` `VERIFIER_BASE_URL`. |
 
 ## Scripts
 

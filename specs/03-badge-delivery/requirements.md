@@ -76,10 +76,10 @@ links correctly.
 
 **R7 — The verifier base URL is configuration.** `VERIFIER_BASE_URL` is required from this phase. It
 must be an absolute `https:` URL with no query, fragment or trailing slash; an `http:` URL is accepted
-only for `localhost` / `127.0.0.1` when `NODE_ENV` is not `production`. It may carry a path (local
-gami-app serves the verifier at `http://localhost:3000/verify`). `http:` is also accepted for
-localhost when `EMBED_ALLOW_LOCALHOST=true`, because the local Docker stack runs with
-`NODE_ENV=production` and turns on local testing with that flag (amended 2026-10-22). At startup the service writes it into
+only for `localhost` / `127.0.0.1` when `NODE_ENV` is not `production`, which is why the local Docker
+stack sets `NODE_ENV=development`. It may carry a path (local gami-app serves the verifier at
+`http://localhost:3000/verify`). (Amended 2026-10-23: `EMBED_ALLOW_LOCALHOST`, which also allowed
+it, was removed.) At startup the service writes it into
 the script in place of a single placeholder, as a JSON string literal. If the placeholder is not found
 exactly once, the service refuses to start.
 
@@ -146,7 +146,7 @@ Decided 2026-10-23, owner's call: no change to gami-app's compose for now. A ded
 only with `postgres` and `caddy` was considered and deferred. What `gami-net` costs: the seal, the most
 exposed service, can also reach `gami-webapp` directly and `mailpit`; the database stays protected by
 the read-only, column-scoped role. Revisit when gami-app's compose is next changed anyway.
-`TRUST_PROXY=true`, `EMBED_ALLOW_LOCALHOST` unset.
+`TRUST_PROXY=true`.
 
 **R16 — Caddy site block, shipped as a file, applied by an operator.** `ops/seal.caddy`, for gami-app's
 `data/caddy/conf.d/` directory (which the base Caddyfile already imports): a site block for the seal

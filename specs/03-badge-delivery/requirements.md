@@ -96,8 +96,9 @@ handlers, no `document.write`.
 
 **R9 — Look, ported from gami-app's script unchanged.** White pill, `1px solid #e5e7eb` border,
 `border-radius: 999px`, text `#0b1220`, "Check" in `#4a4f5a`, border `#7c828d` and "Check" `#0b1220`
-on hover, a visible focus outline, the Authentic Memory logo (same SVG path and viewBox as the site's
-logo) at 20 px, `500 14px/1.3` system font stack. Light only: the visitor's OS dark mode says nothing
+on hover, a visible focus outline, the Authentic Memory logo at 20 px (the GAMI mark from
+`GAMI-logo.svg`: its viewBox and 32 squares, fill `#0E1712`, built inline in the script; replaced the
+earlier single-path logo on 2026-10-26), `500 14px/1.3` system font stack. Light only: the visitor's OS dark mode says nothing
 about the host page. The label truncates with an ellipsis at narrow widths; "Check →" always stays
 visible.
 

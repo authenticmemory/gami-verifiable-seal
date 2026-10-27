@@ -24,6 +24,7 @@ has been removed from gami-app yet; until the cut-over, both copies exist.
 | 01 | **Foundation** | A Docker image that boots, refuses bad config, connects read-only, and answers `/healthz` | built 2026-10-22, on `feat/01-foundation` |
 | 02 | **Lookup API** | `GET /api/public/badge` answers by the same rules as gami-app, with the DB-status validity rule | built 2026-10-22 (`606efad`); G1 not run |
 | 03 | **Badge & delivery** | `badge.js` with en/de served from here renders the seal on an allowed site; production compose and deploy notes | built locally 2026-10-22, uncommitted; production rows (S1–S3), German review (S4), B7, S5, S6 open |
+| — | **Staging** | `stage` branch → GHCR → `gami-infra` `overlays/staging-seal/` → ArgoCD `gami-seal-staging`, at `seal-staging.authenticmemory.org` | set up 2026-10-27; first deploy pending (DNS, secrets, one-time registration) |
 | — | **▸ Ready for cut-over** | 01–03: the service can replace gami-app's seal for new embeds | |
 
 ## Open questions

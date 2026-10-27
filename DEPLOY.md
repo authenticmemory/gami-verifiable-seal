@@ -10,6 +10,28 @@ visitor's page ── Cloudflare ── Caddy (gami-app) ──► gami-seal:300
                                  seal.<domain>          this repo
 ```
 
+## Staging (k3s, automatic)
+
+Push the `stage` branch; that is the whole deploy. `.github/workflows/deploy-staging.yml` runs
+typecheck + unit tests, builds `ghcr.io/authenticmemory/gami-verifiable-seal:stage-<short-sha>` and
+commits the tag to `gami-infra`'s `overlays/staging-seal/`, where ArgoCD's own `gami-seal-staging`
+Application deploys it to `https://seal-staging.authenticmemory.org`. It is separate from gami-app's
+`gami-staging` Application: a seal deploy never re-runs gami-app's migration or touches gami-webapp,
+and it does not wait for any gami-app push.
+
+On staging the seal reads staging's Postgres as `gami_seal_ro`; a Job in the same Application creates
+that role and re-applies its read-only grants on every sync. One-time setup (DNS, GitHub secrets,
+the `gami-seal-db` Secret, registering the Application) is in `gami-infra`'s `docs/staging.md`,
+section "The seal".
+
+Staging embed tag:
+
+```html
+<script src="https://seal-staging.authenticmemory.org/badge.js" data-hash="sha256:<64 hex>" async></script>
+```
+
+The rest of this file is the production setup (Docker Compose next to gami-app).
+
 ## Before the first deploy
 
 1. **DNS.** Create the seal host (e.g. `seal.authenticmemory.org`) in Cloudflare, proxied, pointing at

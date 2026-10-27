@@ -1,8 +1,8 @@
-// Cache and rate limit, with a fake clock (specs/02-lookup-api R17, R18; validation A23–A25).
+// Cache and rate limit, with a fake clock (specs/02-lookup-api R17, R18; validation A23–A25, A30).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TtlCache } from "../../src/lib/cache.js";
-import { clientIp, FixedWindowLimiter } from "../../src/lib/rate-limit.js";
+import { clientIp, FixedWindowLimiter, OVERFLOW_KEY, rateLimitKey } from "../../src/lib/rate-limit.js";
 
 function fakeClock(start = 1_000_000) {
   let t = start;
@@ -86,6 +86,64 @@ describe("FixedWindowLimiter", () => {
     clock.advance(60_000);
     limiter.allow("new");
     assert.equal(limiter.size, 1);
+  });
+
+  it("past the key cap, newcomers share one overflow window and the map stops growing", () => {
+    const clock = fakeClock();
+    const limiter = new FixedWindowLimiter(3, 60_000, clock.now, 100);
+    for (let i = 0; i < 100; i++) assert.equal(limiter.allow(`ip-${i}`), true);
+    for (let i = 100; i < 103; i++) assert.equal(limiter.allow(`ip-${i}`), true, "overflow window has room");
+    for (let i = 103; i < 10_000; i++) assert.equal(limiter.allow(`ip-${i}`), false, "overflow window used up");
+    assert.equal(limiter.size, 101, "the tracked clients plus the overflow window");
+    assert.equal(limiter.allow("ip-0"), true, "a tracked client keeps its own window");
+    clock.advance(60_000);
+    assert.equal(limiter.allow("ip-5000"), true, "the sweep frees the table");
+    assert.equal(limiter.size, 1);
+  });
+
+  it("the overflow key cannot be an IP key", () => {
+    assert.equal(rateLimitKey(OVERFLOW_KEY), OVERFLOW_KEY);
+    assert.notEqual(rateLimitKey("::1"), OVERFLOW_KEY);
+  });
+});
+
+describe("rateLimitKey", () => {
+  it("keeps IPv4 addresses and non-IP keys as they are", () => {
+    assert.equal(rateLimitKey("203.0.113.9"), "203.0.113.9");
+    assert.equal(rateLimitKey("anon"), "anon");
+    assert.equal(rateLimitKey("not an ip"), "not an ip");
+  });
+
+  it("puts every IPv6 address of one /64 in one key, and another /64 in another", () => {
+    const key = rateLimitKey("2001:db8:85a3:12::1");
+    assert.equal(key, "2001:db8:85a3:12::/64");
+    for (const ip of ["2001:db8:85a3:12:ffff:ffff:ffff:ffff", "2001:0DB8:85A3:0012:abcd::9", "2001:db8:85a3:12::"]) {
+      assert.equal(rateLimitKey(ip), key, ip);
+    }
+    assert.equal(rateLimitKey("2001:db8:85a3:13::1"), "2001:db8:85a3:13::/64");
+  });
+
+  it("expands :: wherever it sits, and drops a zone id", () => {
+    assert.equal(rateLimitKey("::1"), "0:0:0:0::/64");
+    assert.equal(rateLimitKey("2001:db8::"), "2001:db8:0:0::/64");
+    assert.equal(rateLimitKey("fe80::1%eth0"), "fe80:0:0:0::/64");
+    assert.equal(rateLimitKey("1:2:3:4:5:6:7:8"), "1:2:3:4::/64");
+    assert.equal(rateLimitKey("64:ff9b::192.0.2.1"), "64:ff9b:0:0::/64");
+  });
+
+  it("keys an IPv4-mapped address as the IPv4 client", () => {
+    assert.equal(rateLimitKey("::ffff:203.0.113.9"), "203.0.113.9");
+    assert.equal(rateLimitKey("::ffff:cb00:7109"), "203.0.113.9");
+  });
+
+  it("clientIp returns the /64 for an IPv6 visitor, from every source", () => {
+    const req = (headers: Record<string, string>, remoteAddress?: string) => ({
+      remoteAddress,
+      header: (n: string) => headers[n.toLowerCase()],
+    });
+    assert.equal(clientIp(req({ "cf-connecting-ip": "2001:db8:1:2:3:4:5:6" }), true), "2001:db8:1:2::/64");
+    assert.equal(clientIp(req({ "x-forwarded-for": "6.6.6.6, 2001:db8:1:2::9" }), true), "2001:db8:1:2::/64");
+    assert.equal(clientIp(req({}, "::ffff:10.0.0.5"), false), "10.0.0.5");
   });
 });
 

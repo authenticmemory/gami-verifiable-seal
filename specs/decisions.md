@@ -47,8 +47,8 @@ verification as a callable service.
 ## Allowlist changes apply within the cache TTL
 
 **2026-10-22, refined the same day.** gami-app clears its seal cache the moment an operator saves an
-allowlist. This service cannot receive that call, so its cache entries live 60 seconds, positive and
-negative, and an allowlist change takes effect within a minute. Refined: when a cached record does not
+allowlist. This service cannot receive that call, so its cache entries live 30 seconds, positive and
+negative, and an allowlist change takes effect within 30 seconds (60 until 2026-10-27). Refined: when a cached record does not
 list the asking website, the entry is re-read, at most once per 10 seconds per record
 ([02 R19](02-lookup-api/requirements.md)), so a newly added website sees its seal within 10 seconds.
 Evicting on every mismatch was considered and rejected: a copied tag on a busy site would turn each of

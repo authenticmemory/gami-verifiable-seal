@@ -46,15 +46,9 @@ function check(row: RecordRow): { fileHash: string } | { reason: string } | null
   const fileHash = row.file_hash ? normaliseHash(row.file_hash) : null;
   if (!fileHash) return { reason: "file_hash column is not a sha256 hash" };
 
-  let doc: unknown;
-  try {
-    doc = JSON.parse(row.data);
-  } catch {
-    return { reason: "data is not valid JSON" };
-  }
-  const subject = doc && typeof doc === "object" ? (doc as Record<string, unknown>).subject : undefined;
-  const subjectHash = subject && typeof subject === "object" ? (subject as Record<string, unknown>).file_hash : undefined;
-  if (typeof subjectHash !== "string" || normaliseHash(subjectHash) !== fileHash) {
+  // subject_hash is read out of data by the query (records.ts): null means data was not JSON.
+  if (row.subject_hash === null) return { reason: "data is not valid JSON" };
+  if (normaliseHash(row.subject_hash) !== fileHash) {
     return { reason: "subject.file_hash in data does not match the file_hash column" };
   }
   return { fileHash };

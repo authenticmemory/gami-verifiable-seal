@@ -165,6 +165,12 @@ seal host, `docker compose -f docker-compose.prod.yml up -d --build`, how to che
 real seal, how to roll back. Plus one paragraph for institutions whose pages set a Content Security
 Policy: allow the seal host in `script-src` and `connect-src`.
 
+**R18a — A silent kill switch.** Stopping the container takes the seal off every page without an
+error on any of them: `ops/seal.caddy` answers `/badge.js` with an empty script and the lookup with a
+`204` (CORS `*`, `no-store`) whenever the upstream gives `502`, `503` or `504`. `/healthz` keeps its
+error. (Added 2026-10-27 after PR review: before, a stopped container meant a `502` and a failed
+script load on partner pages.)
+
 ### Local end-to-end
 
 **R19 — An example page.** `examples/index.html` with several tags: one by hash, one German, one with `data-file-url`, one for a hash with no record, one with `data-archival-id` only.

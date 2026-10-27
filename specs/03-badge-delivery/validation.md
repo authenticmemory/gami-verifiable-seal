@@ -47,6 +47,7 @@ hook in the shipped script. The 2026-10-22 run used the test-page hook.
 | S4 | German wording read and accepted by a native speaker | name and date recorded here | not run |
 | S5 | The seal looked at next to real media at 320 px, 768 px and desktop widths; nothing overflows, "Check →" visible | screenshots attached to the PR | partial: 375 px and desktop looked at on the example page (placeholder media), label truncates and "Prüfen →" stays visible at 220 px; 320 and 768 px and real media not yet. **Not a pass** |
 | S6 | Keyboard: Tab reaches the seal, focus ring visible, Enter opens the verifier | by hand | not run |
+| S7 | Kill switch (R18a): upstream down gives `/badge.js` 200 empty `no-store`, lookup 204 with CORS `*`, `/healthz` 502 | `curl` against `caddy:2-alpine` (v2.11.7) with no upstream; production check with the container stopped | partial (uncommitted, `dev`): local Caddy run passes all three; production not yet |
 
 ## Not validated in this phase
 

@@ -19,4 +19,30 @@
 			}
 		}
 	}
+
+	# Kill switch: with the container stopped (or not answering), partner pages must see nothing, not
+	# a failed script load. /badge.js becomes an empty script and the lookup a 204, the answer badge.js
+	# already treats as "no seal". no-store, so pages pick the real service up again as soon as it is
+	# back. /healthz keeps its error, so monitoring still sees the outage.
+	handle_errors {
+		@down expression `{err.status_code} in [502, 503, 504]`
+		handle @down {
+			header Cache-Control "no-store"
+			header Cross-Origin-Resource-Policy "cross-origin"
+			header X-Content-Type-Options "nosniff"
+
+			@script path /badge.js
+			handle @script {
+				header Content-Type "text/javascript; charset=utf-8"
+				respond 200
+			}
+
+			# badge.js sends no credentials, so "*" is enough for the page to read the 204.
+			@lookup path /api/public/badge
+			handle @lookup {
+				header Access-Control-Allow-Origin "*"
+				respond 204
+			}
+		}
+	}
 }

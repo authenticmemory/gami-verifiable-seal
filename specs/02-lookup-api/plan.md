@@ -62,7 +62,7 @@ requirements' amendment note.)
 1. `src/lib/cache.ts`: TTL map with an injected clock and a size cap (R18).
 2. `src/lib/rate-limit.ts`: fixed windows, injected clock, periodic sweep (R17); `clientIp()` with the
    `TRUST_PROXY` rule.
-3. Unit tests with a fake clock: expiry at exactly 60 s, eviction at the cap, window reset, sweep,
+3. Unit tests with a fake clock: expiry at exactly the TTL (30 s), eviction at the cap, window reset, sweep,
    rightmost forwarded entry.
 
 ### 5. Route

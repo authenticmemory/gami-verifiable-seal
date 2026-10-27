@@ -55,6 +55,13 @@ This is the only answer with a reason, and it is about the request's shape, not 
 published status and `gprs.file_hash = $hash`, which gami-app's `gprs_file_hash_idx` serves.
 Values are always bind parameters. The query selects only the contract's columns.
 
+**R5a — Few bytes per row, one row per institution.** The query reads `subject.file_hash` out of
+`data` in Postgres (`data::jsonb #>> '{subject,file_hash}'`, guarded by `pg_input_is_valid` so one
+non-JSON row cannot fail the lookup) and never fetches the signed GPR itself. It returns one row per
+institution and stored subject hash (`DISTINCT ON`): copies left by bulk re-imports decide the same
+thing, so they come back once, while a valid and an inconsistent row differ and are both kept. No
+`LIMIT`: it would drop institutions, and with them websites (R11). (Added 2026-10-27 after PR review.)
+
 **R6 — Removed 2026-10-23** (it required a hash and a file id to describe one record).
 
 ### Validity
@@ -63,7 +70,8 @@ Values are always bind parameters. The query selects only the contract's columns
 1. `status` is one of `signed`, `stamped`, `upgraded`. Named explicitly rather than "not `unsigned`",
    so a status gami-app adds later is excluded until someone decides otherwise.
 2. `file_hash` normalises (R2) to a `sha256:<hex>` value.
-3. `data` parses as JSON and its `subject.file_hash`, normalised, equals that value.
+3. `data` parses as JSON and its `subject.file_hash`, normalised, equals that value. Postgres reads
+   the value (R5a); the comparison, with its normalisation, stays in the service.
 
 A row failing (2) or (3) is skipped and logged at `warn` with its `id` only, because it means the
 database disagrees with itself and an operator should look. (In production a `data` that is not JSON
@@ -143,20 +151,34 @@ one bucket. `CF-Connecting-IP` is the visitor, as gami-app already uses it. Amen
 the build; the first draft said rightmost `X-Forwarded-For` only. No IP at all shares one `anon`
 bucket.
 
-**R18 — In-process cache.** Keyed by the normalised hash. Holds `{ hash | null, embedDomains }`. Positive and negative entries both live **60 seconds**
+An IPv6 client is keyed by its **/64**, and an IPv4-mapped address by the IPv4 address it maps: one
+subscriber usually holds a whole /64, so a full-address key let one client send each request from a
+new address, never reach the limit, and add a map entry per request. At most **10 000** clients are
+tracked at once; past that, newcomers share one `overflow` window until the next sweep, so memory is
+bounded and a flood of addresses still meets a limit. (Amended 2026-10-27 after PR review.)
+
+**R18 — In-process cache.** Keyed by the normalised hash. Holds `{ hash | null, embedDomains }`. Positive and negative entries both live **30 seconds**
 ([decision](../decisions.md#allowlist-changes-apply-within-the-cache-ttl)); at most 5000 entries,
 oldest evicted first. Negative entries are what make a flood of invented hashes cost one query per hash
-per TTL. So an operator's change to a website list, or a record changing status, shows within 60
-seconds.
+per TTL. So an operator's change to a website list, or a record changing status, shows within 30
+seconds. (Amended 2026-10-27 from 60 seconds: a removed website loses its seal sooner, for one more
+query per hash per minute.)
 
 **R19 — A website the cached answer does not list triggers a throttled re-read.** On a cache hit for a
 *record* whose websites do not include the asking page, the entry is dropped and the database read
 again, but only if the cached answer is at least **10 seconds** old; younger, the answer is a `204`
 from the cache. So a website an operator just added sees its seal within 10 seconds, while a copied
 tag on a busy site, or forged origins, cost at most one read per record per 10 seconds and cannot keep
-emptying the listed site's cache. A cached "no record" is not about websites and keeps its full 60
-seconds. A *removed* website keeps its seal until the next re-read: at most 60 seconds, sooner if any
+emptying the listed site's cache. A cached "no record" is not about websites and keeps its full 30
+seconds. A *removed* website keeps its seal until the next re-read: at most 30 seconds, sooner if any
 unlisted site asks after 10. (Added 2026-10-22 at the owner's request.)
+
+**R20 — Concurrent misses share one query.** While a lookup for a hash is running, further misses for
+the same hash wait for it instead of starting their own. A page with many visitors just after the
+entry expired would otherwise queue one query per request on the 10-connection pool, where the
+2-second connection timeout also counts the wait, and valid seals would come back `204`. A failed
+lookup fails every request waiting on it (each a `204`, R16) and is not kept. (Added 2026-10-27 after
+PR review.)
 
 ---
 

@@ -3,7 +3,7 @@
 The service runs on the same server as gami-app and joins gami-app's existing Docker network
 (`gami-net`); gami-app's compose file is not changed. It reads GAMI's Postgres as a read-only role and
 is reached only through gami-app's Caddy (behind Cloudflare).
-It holds no state: deploying, restarting or rolling back loses nothing but a 60-second cache.
+It holds no state: deploying, restarting or rolling back loses nothing but a 30-second cache.
 
 ```
 visitor's page ── Cloudflare ── Caddy (gami-app) ──► gami-seal:3000 ──► postgres (gami-app), read-only
@@ -113,17 +113,30 @@ curl -i -H "Origin: https://memorial-archives.international" \
 
 ## Roll back
 
-The service is stateless. Check out the previous commit and run the deploy command again. To take the
-seal off every site at once, stop the container: every page then renders nothing, silently.
+The service is stateless. Check out the previous commit and run the deploy command again.
+
+To take the seal off every site at once, stop the container:
 
 ```bash
 docker compose -f docker-compose.prod.yml stop
 ```
 
+This is silent only with the current `ops/seal.caddy` in Caddy (step 5): while the upstream is down,
+its `handle_errors` block serves `/badge.js` as an empty script and the lookup as a `204`, both
+`no-store`, so partner pages render nothing and show no failed load. `/healthz` still answers `502`.
+Start the container again and pages show seals on their next load. Check the switch with the
+container stopped:
+
+```bash
+curl -sI https://seal.authenticmemory.org/badge.js        # 200, Content-Length: 0, no-store
+```
+
+Staging has no such block: scaling `gami-seal` to zero there gives Traefik's `503`.
+
 ## Allowing a website
 
 Operators add the institution's website in GAMI's admin dialog (website allowlist). The seal service
-picks it up within 60 seconds; there is nothing to do here.
+picks it up within 30 seconds (an added website within 10); there is nothing to do here.
 
 ## For institutions whose pages set a Content Security Policy
 

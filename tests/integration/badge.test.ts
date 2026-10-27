@@ -1,5 +1,5 @@
 // GET /api/public/badge end to end against the compose Postgres, through the service's read-only pool
-// (specs/02-lookup-api; validation A6–A29). Every row is created and removed by this file.
+// (specs/02-lookup-api; validation A6–A32). Every row is created and removed by this file.
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { createApp } from "../../src/app.js";
@@ -7,7 +7,7 @@ import { loadConfig } from "../../src/config.js";
 import { createPool, type Pool } from "../../src/db.js";
 import type { Level } from "../../src/log.js";
 import { loadBadgeScript } from "../../src/lib/badge-script.js";
-import { recordQuery } from "../../src/lib/records.js";
+import { findRecordRows, recordQuery } from "../../src/lib/records.js";
 import { CACHE_TTL_MS, RECHECK_MS } from "../../src/routes/badge.js";
 import { SEAL_DATABASE_URL, TEST_VERIFIER, withHostPort } from "../support/env.js";
 import { Fixtures, randomHash } from "../support/fixtures.js";
@@ -32,6 +32,8 @@ interface Harness {
   get(query: string, origin?: string | null): Promise<Response>;
   logs: Array<{ level: Level; msg: string; fields: Record<string, unknown> }>;
   advance(ms: number): void;
+  /** Database queries the service has sent so far. */
+  readonly queries: number;
 }
 
 function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_URL): Harness {
@@ -40,6 +42,9 @@ function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_U
   const config = loadConfig({ DATABASE_URL: databaseUrl, NODE_ENV: "production", VERIFIER_BASE_URL: TEST_VERIFIER, ...env });
   const pool = createPool(databaseUrl, () => {});
   pools.push(pool);
+  let queries = 0;
+  const query = pool.query.bind(pool) as (...args: unknown[]) => unknown;
+  pool.query = ((...args: unknown[]) => { queries++; return query(...args); }) as typeof pool.query;
   const app = createApp({
     config,
     pool,
@@ -50,6 +55,7 @@ function harness(env: Record<string, string> = {}, databaseUrl = SEAL_DATABASE_U
   return {
     logs,
     advance: (ms) => { now += ms; },
+    get queries() { return queries; },
     async get(query, origin = SITE) {
       const res = await app.request(`/api/public/badge?${query}`, { headers: origin === null ? {} : { origin } });
       statuses.push(res.status);
@@ -286,6 +292,84 @@ describe("failures (R14, R16)", () => {
 
       await proxy.up();
       await expectAnswer(await h.get(`hash=${hash}`), seal(hash)); // no clock advance: not cached
+    } finally {
+      await proxy.close();
+    }
+  });
+});
+
+describe("rows per hash (R5a)", () => {
+  const pool = createPool(SEAL_DATABASE_URL, () => {});
+  pools.push(pool);
+
+  it("copies of one record in one institution come back as one row, without the GPR", async () => {
+    const hash = randomHash();
+    for (let i = 0; i < 5; i++) await fx.record({ institutionId: siteInst, hash });
+    await fx.record({ institutionId: otherInst, hash });
+
+    const rows = await findRecordRows(pool, hash);
+    assert.deepEqual(rows.map((r) => r.institution_id).sort(), [siteInst, otherInst].sort());
+    for (const r of rows) {
+      assert.equal(r.subject_hash, hash);
+      assert.equal("data" in r, false, "the signed GPR is not fetched");
+    }
+  });
+
+  it("an inconsistent copy is kept apart from the valid one, so it cannot hide it", async () => {
+    const hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash, subjectHash: randomHash() });
+    await fx.record({ institutionId: siteInst, hash });
+    assert.equal((await findRecordRows(pool, hash)).length, 2);
+    await expectAnswer(await harness().get(`hash=${hash}`), seal(hash));
+  });
+
+  it("data that is not JSON, or has no subject.file_hash, is reported, and the lookup still answers", async () => {
+    const hash = randomHash();
+    const notJson = await fx.record({ institutionId: otherInst, hash, rawData: "{not json" });
+    const noSubject = await fx.record({ institutionId: noListInst, hash, rawData: "42" });
+    await fx.record({ institutionId: siteInst, hash });
+
+    const byId = new Map((await findRecordRows(pool, hash)).map((r) => [r.id, r.subject_hash]));
+    assert.equal(byId.get(notJson), null);
+    assert.equal(byId.get(noSubject), "");
+
+    const h = harness();
+    await expectAnswer(await h.get(`hash=${hash}`), seal(hash));
+    const reported = h.logs.filter((l) => l.level === "warn").map((l) => l.fields.id);
+    assert.deepEqual(reported.sort(), [notJson, noSubject].sort());
+  });
+});
+
+describe("concurrent misses (R20)", () => {
+  const burst = (h: Harness, hash: string, n: number) => Promise.all(Array.from({ length: n }, () => h.get(`hash=${hash}`)));
+
+  it("simultaneous misses on one hash run one query and all get the answer", async () => {
+    const h = harness();
+    const hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash });
+
+    for (const res of await burst(h, hash, 20)) await expectAnswer(res, seal(hash));
+    assert.equal(h.queries, 1);
+
+    h.advance(CACHE_TTL_MS); // expired: the next burst shares one new query
+    for (const res of await burst(h, hash, 20)) await expectAnswer(res, seal(hash));
+    assert.equal(h.queries, 2);
+  });
+
+  it("a failed shared lookup is a 204 for every waiter and is not kept", async () => {
+    const db = new URL(SEAL_DATABASE_URL);
+    const proxy = await startTcpProxy(db.hostname, Number(db.port || 5432));
+    const h = harness({}, withHostPort(SEAL_DATABASE_URL, "127.0.0.1", proxy.port));
+    const hash = randomHash();
+    await fx.record({ institutionId: siteInst, hash });
+    try {
+      await proxy.down();
+      for (const res of await burst(h, hash, 5)) await expectAnswer(res, noSeal());
+      assert.equal(h.queries, 1);
+
+      await proxy.up();
+      await expectAnswer(await h.get(`hash=${hash}`), seal(hash)); // no clock advance: the failure was not kept
+      assert.equal(h.queries, 2);
     } finally {
       await proxy.close();
     }

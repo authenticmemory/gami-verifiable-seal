@@ -33,13 +33,26 @@ export interface BadgeDeps {
 }
 
 export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDeps): Hono {
-  // Positive and negative answers both live 60 s: no hook from gami-app can clear this cache, so an
-  // operator's list change or a record's status change shows within a minute (R18). Negative entries
+  // Positive and negative answers both live CACHE_TTL_MS (30 s): no hook from gami-app can clear this
+  // cache, so an operator's list change or a record's status change shows within 30 s (R18). Negative entries
   // make a flood of invented hashes cost one query per hash per TTL.
   const cache = new TtlCache<{ answer: SealAnswer | null; fetchedAt: number }>(CACHE_TTL_MS, CACHE_MAX, clock);
   const limiter = new FixedWindowLimiter(RATE_LIMIT, RATE_WINDOW_MS, clock);
 
-  async function fetchAnswer(hash: string): Promise<SealAnswer | null> {
+  // Lookups running now, by hash. Concurrent misses on one hash (a busy page just after its entry
+  // expired) share one query instead of each queueing for the pool (R20).
+  const inFlight = new Map<string, Promise<SealAnswer | null>>();
+
+  function fetchAnswer(hash: string): Promise<SealAnswer | null> {
+    let pending = inFlight.get(hash);
+    if (!pending) {
+      pending = readAnswer(hash).finally(() => inFlight.delete(hash));
+      inFlight.set(hash, pending);
+    }
+    return pending;
+  }
+
+  async function readAnswer(hash: string): Promise<SealAnswer | null> {
     const rows = await findRecordRows(pool, hash);
     const answer = decide(rows, (id, reason) => logger("warn", "inconsistent record row skipped", { id, reason }));
     // Only reached when the lookup succeeded: a failure is never cached (R16).
@@ -90,7 +103,6 @@ export function badgeRoutes({ config, pool, logger, clock = Date.now }: BadgeDep
     }
     
     const hash = parseBadgeQuery(new URL(c.req.url).searchParams);
-    console.log("Parsed hash => ", hash, " Origin => ",origin); // Debugging line to log the parsed hash
     if (!hash) {
       // About the request's shape, never about a record; the URL never changes meaning, so it caches.
       return c.json({ error: "Provide a valid hash" }, 400, headers(origin, "public, max-age=3600"));

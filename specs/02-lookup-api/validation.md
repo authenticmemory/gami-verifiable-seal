@@ -49,11 +49,14 @@ never through the service's read-only pool ([`testing.md`](../testing.md) rules 
 | A22 | Database stopped → `204` + `no-store`, error logged; after restart the correct answer returns at once | integration | pass `606efad`: `badge.test.ts`, database cut with the test TCP proxy |
 | A23 | The 121st request in a minute from one IP → `429`; a new window resets | unit with a fake clock + one integration burst | pass `606efad`: unit with a fake clock; integration burst (in-process); live container: 125 `curl` requests gave 429 after the window's 120th |
 | A24 | `TRUST_PROXY=true` uses the rightmost `X-Forwarded-For` entry; `false` ignores the header | unit | pass `606efad`: `cache-and-limits.test.ts`, with the Cloudflare header added (R17 amended) |
-| A25 | Cache expiry at 60 s, positive and negative; cap evicts the oldest | unit, fake clock | pass `606efad`: `cache-and-limits.test.ts` |
+| A25 | Cache expiry at 30 s, positive and negative; cap evicts the oldest | unit, fake clock | pass `606efad`: `cache-and-limits.test.ts` |
 | A26 | Origin checked on a cache hit: the same key answers `200` to an allowed origin and `204` to another, back to back | integration | pass `606efad`: `badge.test.ts` |
-| A27 | A website list change shows within 60 s; an added website within 10 s (R19) | integration with the TTL clock advanced | pass (uncommitted, `feat/03-badge-delivery`): added site invisible at 9.999 s, visible at 10 s; mismatches inside 10 s leave the listed site's cache intact; removed site visible until 60 s; cached "no record" not re-read early |
+| A27 | A website list change shows within 30 s; an added website within 10 s (R19) | integration with the TTL clock advanced | pass (uncommitted, `feat/03-badge-delivery`): added site invisible at 9.999 s, visible at 10 s; mismatches inside 10 s leave the listed site's cache intact; removed site visible until the TTL (30 s since 2026-10-27); cached "no record" not re-read early |
 | A28 | The lookup uses `gprs_file_hash_idx` | `EXPLAIN` in integration (R5) | pass (uncommitted, `dev`): `EXPLAIN` with `enable_seqscan = off` names `gprs_file_hash_idx` |
 | A29 | No route answers `404` or `500` for any `GET /api/public/badge` request in the suite | assertion over all integration responses | pass `606efad`: asserted over every badge response in `badge.test.ts` |
+| A30 | IPv6 addresses in one /64 share a window; IPv4-mapped addresses key as IPv4; past the key cap newcomers share the overflow window and the map stops growing (R17) | unit | pass (uncommitted, `dev`): `cache-and-limits.test.ts` |
+| A31 | Concurrent misses on one hash run one query; a failure is not cached (R20) | integration, counting queries | pass (uncommitted, `dev`): `badge.test.ts` |
+| A32 | Copies of a record in one institution return one row without `data`; an inconsistent copy is kept apart; non-JSON `data` and a missing subject hash are reported and the lookup still answers (R5a) | integration, rows read through the service pool | pass (uncommitted, `dev`): `badge.test.ts`; also run as `gami_seal_ro` on a local gami-app database (Postgres 17) |
 
 Run on 2026-10-22: `npm run typecheck` exit 0; `npm run test:unit` 71/71; `npm run test:integration`
 53/53; no fixture rows left behind afterwards (checked by query).

@@ -13,7 +13,7 @@ below, this file and the SQL module change in the same pull request.
 |---|---|---|
 | `id` | `text` (primary key, `urn:uuid:…`) | Named in the log line when a row is inconsistent |
 | `institution_id` | `integer` → `institutions.id` | Join to the institution's website allowlist |
-| `data` | `text` (the full signed GPR as JSON) | `subject.file_hash` (consistency check) |
+| `data` | `text` (the full signed GPR as JSON) | `subject.file_hash`, read in SQL (`data::jsonb #>> '{subject,file_hash}'` behind `pg_input_is_valid`), for the consistency check; the GPR itself is never fetched |
 | `status` | `text`: `unsigned` \| `signed` \| `stamped` \| `upgraded` | Validity rule |
 | `file_hash` | `text`, default `''`, form `sha256:<64 lowercase hex>` | Lookup by hash; the hash returned to the page |
 

@@ -1,0 +1,43 @@
+# Production: the seal service only, next to gami-app on the same server (DEPLOY.md).
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# No Postgres here: it reads GAMI's database as the read-only role (ops/readonly-role.sql) over
+# gami-app's existing network, gami-net, which it joins as an external network; gami-app's compose is
+# not changed. No published port: Caddy reaches it by container name (ops/seal.caddy), and Caddy is
+# the only way in. Network setup: DEPLOY.md.
+
+name: gami-seal
+
+services:
+  seal:
+    build: .
+    image: gami-verifiable-seal:latest
+    # Unambiguous name for Caddy's upstream, for the same reason gami-app's Caddyfile uses
+    # container names: a service alias can also resolve on another network Caddy is attached to.
+    container_name: gami-seal
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (read-only role) in .env}
+      VERIFIER_BASE_URL: ${VERIFIER_BASE_URL:?set VERIFIER_BASE_URL in .env}
+      # Behind Cloudflare + Caddy: the client IP comes from CF-Connecting-IP.
+      TRUST_PROXY: "true"
+    networks:
+      - gami-net
+    restart: unless-stopped
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+        tag: "{{.Name}}"
+
+networks:
+  gami-net:
+    # gami-app's network: its compose project name + "_gami-net". The project name is gami-app's folder
+    # name (or COMPOSE_PROJECT_NAME); "gami" gives gami_gami-net. Confirm on the server:
+    #   docker network ls | grep gami-net
+    external: true
+    name: ${GAMI_DOCKER_NETWORK:-gami_gami-net}

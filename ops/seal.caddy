@@ -1,0 +1,48 @@
+# ── Authentic Memory seal (gami-verifiable-seal) ────────────────────────────────
+# Copy to gami-app's data/caddy/conf.d/seal.caddy; the base Caddyfile already imports
+# /etc/caddy/conf.d/*.caddy. Set CADDY_SEAL_HOST in gami-app's .env (seal.authenticmemory.org in
+# prod), then reload Caddy. Defaults to seal.localhost so the block stays valid with no config.
+#
+# The container must be on the same Docker network as Caddy (docker-compose.prod.yml joins it).
+{$CADDY_SEAL_HOST:seal.localhost} {
+	# No access log, as on the public verifier: request URLs carry record hashes and the visitor's
+	# page is identified by Origin, and neither is ours to keep. The service logs path and status only.
+
+	encode zstd gzip
+
+	handle {
+		# Caddy passes Cloudflare's CF-Connecting-IP through unchanged; the service reads it for its
+		# rate limit (TRUST_PROXY=true).
+		reverse_proxy gami-seal:3000 {
+			transport http {
+				versions 1.1
+			}
+		}
+	}
+
+	# Kill switch: with the container stopped (or not answering), partner pages must see nothing, not
+	# a failed script load. /badge.js becomes an empty script and the lookup a 204, the answer badge.js
+	# already treats as "no seal". no-store, so pages pick the real service up again as soon as it is
+	# back. /healthz keeps its error, so monitoring still sees the outage.
+	handle_errors {
+		@down expression `{err.status_code} in [502, 503, 504]`
+		handle @down {
+			header Cache-Control "no-store"
+			header Cross-Origin-Resource-Policy "cross-origin"
+			header X-Content-Type-Options "nosniff"
+
+			@script path /badge.js
+			handle @script {
+				header Content-Type "text/javascript; charset=utf-8"
+				respond 200
+			}
+
+			# badge.js sends no credentials, so "*" is enough for the page to read the 204.
+			@lookup path /api/public/badge
+			handle @lookup {
+				header Access-Control-Allow-Origin "*"
+				respond 204
+			}
+		}
+	}
+}

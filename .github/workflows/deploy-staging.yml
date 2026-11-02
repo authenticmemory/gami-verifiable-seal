@@ -1,0 +1,127 @@
+name: Deploy to staging
+
+# Push to `stage` → staging. Nothing else deploys, and gami-app is not involved:
+#
+#   check         typecheck + unit tests (no database; integration tests stay local)
+#   build         ghcr.io/authenticmemory/gami-verifiable-seal:stage-<short-sha>, unique per commit
+#   bump-staging  commits that tag to gami-infra's overlays/staging-seal/kustomization.yaml; ArgoCD's
+#                 gami-seal-staging Application syncs it. That Application is separate from
+#                 gami-staging, so a seal deploy never re-runs gami-app's migration or touches gami-webapp.
+#
+# Requires two repo secrets, the same values gami-app uses:
+#   GHCR_TOKEN        pushes the image to GHCR
+#   INFRA_DEPLOY_KEY  private half of the write deploy key registered on authenticmemory/gami-infra
+
+on:
+  push:
+    branches: [stage]
+
+# One deploy at a time; a newer push makes an in-flight one irrelevant.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/authenticmemory/gami-verifiable-seal
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Same install as the image: lockfile only, no install scripts.
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run test:unit
+
+  build:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute image tag
+        id: meta
+        run: |
+          set -euo pipefail
+          # e.g. stage-a1b2c3d — unique per commit, never reused (ArgoCD syncs on a manifest diff).
+          echo "tag=stage-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+          # Links the GHCR package to this repository.
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  bump-staging:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: authenticmemory/gami-infra
+          ssh-key: ${{ secrets.INFRA_DEPLOY_KEY }}
+
+      # Pinned, the version gami-infra's overlays are verified against (same as gami-app's CI).
+      - name: Install kustomize
+        env:
+          KUSTOMIZE_VERSION: v5.8.1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Only overlays/staging-seal/ is touched: never overlays/staging/ (gami-webapp) or production.
+      - name: Point the staging seal at the new image
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd overlays/staging-seal
+          kustomize edit set image "${IMAGE}=${IMAGE}:${TAG}"
+          cd -
+          git config user.name "gami-release-bot"
+          git config user.email "release-bot@authenticmemory.org"
+          # No-op if the tag is unchanged (e.g. a re-run of the same commit).
+          git diff --quiet && { echo "staging seal already on this image"; exit 0; }
+          git commit -am "deploy(staging-seal): ${TAG}"
+          # gami-app's CI pushes to the same main; it edits other files, so a rebase is clean.
+          for attempt in 1 2 3 4 5; do
+            git push && exit 0
+            echo "push rejected (attempt ${attempt}), rebasing on the latest main"
+            sleep $((attempt * 3))
+            git pull --rebase origin main
+          done
+          echo "could not push the tag bump" >&2
+          exit 1

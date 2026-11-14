@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 /** The exact quoted token in public/badge.js that the verifier base replaces. */
 export const PLACEHOLDER = '"__GAMI_VERIFIER_BASE_URL__"';
 
-/** Budget for the served script (R13). */
-export const MAX_SCRIPT_BYTES = 12 * 1024;
+/** Budget for the served script (phase 03 R13, raised by phase 04 R7 for the inlined font). */
+export const MAX_SCRIPT_BYTES = 24 * 1024;
 
 export interface BadgeScript {
   body: string;

@@ -1,6 +1,7 @@
 // GET /badge.js as served by the real process (specs/03-badge-delivery R7, R12; validation A3–A6).
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { MAX_SCRIPT_BYTES } from "../../src/lib/badge-script.js";
 import { SEAL_DATABASE_URL, TEST_VERIFIER } from "../support/env.js";
 import { startServer, type ServerProcess } from "../support/server-process.js";
 
@@ -28,11 +29,11 @@ describe("GET /badge.js", () => {
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   });
 
-  it("contains the configured verifier once, no placeholder, within 12 KB", async () => {
+  it("contains the configured verifier once, no placeholder, within the size budget", async () => {
     const body = await (await fetch(`${base}/badge.js`)).text();
     assert.equal(body.split(`"${TEST_VERIFIER}"`).length - 1, 1);
     assert.ok(!body.includes("__GAMI_VERIFIER_BASE_URL__"));
-    assert.ok(Buffer.byteLength(body) <= 12 * 1024);
+    assert.ok(Buffer.byteLength(body) <= MAX_SCRIPT_BYTES);
   });
 
   it("answers 304 with no body to a matching If-None-Match, in every form", async () => {

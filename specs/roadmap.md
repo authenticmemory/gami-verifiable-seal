@@ -26,6 +26,7 @@ has been removed from gami-app yet; until the cut-over, both copies exist.
 | 03 | **Badge & delivery** | `badge.js` with en/de served from here renders the seal on an allowed site; production compose and deploy notes | built locally 2026-10-22, uncommitted; production rows (S1–S3), German review (S4), B7, S5, S6 open |
 | — | **Staging** | `stage` branch → GHCR → `gami-infra` `overlays/staging-seal/` → ArgoCD `gami-seal-staging`, at `seal-staging.authenticmemory.org` | set up 2026-10-27; first deploy pending (DNS, secrets, one-time registration) |
 | — | **▸ Ready for cut-over** | 01–03: the service can replace gami-app's seal for new embeds | |
+| 04 | **File address and look** | the seal only with `data-file-url`, which the verifier checks (gami-app); Leah's palette, Inter inlined, German "Verifizierbare Datei" | proposed 2026-11-14 on `feat/04-file-and-look`, uncommitted |
 
 ## Open questions
 
@@ -44,6 +45,9 @@ Not in any phase yet. Each needs an owner's answer before it can become one.
 5. **More than one instance**: a shared cache and a shared rate limiter.
 6. **One source of truth for the seal's look**: a shared CSS and logo with the verifier, the Geist font
    (needs an `@font-face` on the host page under a unique name), the SVG arrow instead of "→", 13.5 px.
+   Phase 04 proposes the website's look instead: Inter (Geist is gone from the website and verifier),
+   inlined and registered with `FontFace`, so the host page needs nothing; the SVG arrow; 14 px.
 7. **Later**: Subresource Integrity for `badge.js` (needs a versioned URL), and server-side binding of
    the displayed file (fetch and hash).
+   Phase 04 binds the displayed file in the visitor's browser instead (the verifier, gami-app).
 8. **Native-speaker review** of the German wording.

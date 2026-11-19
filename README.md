@@ -17,12 +17,15 @@ What an institution pastes directly under an image or video:
 ```html
 <script src="https://seal.authenticmemory.org/badge.js"
         data-hash="sha256:<64 hex>"
+        data-file-url="https://<the address that serves this file>"
         data-lang="en"
         async></script>
 ```
 
-`data-hash` is required: it is the only lookup key. `data-lang="de"` shows German.
-`data-file-url="https://…"` (optional) is passed to the verifier as a preview link. Locally the `src` is
+`data-hash` is required: it is the only lookup key. `data-file-url` is required since phase 04: the
+address that serves this very file. It goes only to the verifier, which plays it and checks it against
+the record in the visitor's browser; it is never sent to the lookup API. `data-lang="de"` shows German,
+`data-theme="dark"` suits dark pages. Locally the `src` is
 `http://localhost:3100/badge.js`.
 
 ## Run it with Docker

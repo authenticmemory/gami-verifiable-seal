@@ -72,20 +72,35 @@ The rest of this file is the production setup (Docker Compose next to gami-app).
    the directory it runs in, and a variable exported in the shell wins over it; deploy from a shell
    without stray `DATABASE_URL` / `VERIFIER_BASE_URL` exports.
 
-5. **Caddy site block.** Copy `ops/seal.caddy` to gami-app's `data/caddy/conf.d/seal.caddy`, set
-   `CADDY_SEAL_HOST=seal.authenticmemory.org` in gami-app's `.env`, and reload Caddy:
+5. **Caddy site block.** Copy `ops/seal.caddy` to gami-app's `data/caddy/conf.d/seal.caddy` with the
+   host written in, and reload Caddy:
 
    ```bash
-   docker exec <caddy container> caddy reload --config /etc/caddy/Caddyfile
+   sed 's/{\$CADDY_SEAL_HOST:seal.localhost}/seal.authenticmemory.org/' ops/seal.caddy \
+     > /opt/gami/data/caddy/conf.d/seal.caddy
+   docker exec gami-caddy-1 caddy reload --config /etc/caddy/Caddyfile
    ```
 
-   If the variable is new to Caddy's environment, recreate the Caddy container instead of reloading,
-   so it sees the variable. The block has no access log, like the verifier's.
+   Write the host into the file: gami-app's compose passes only `CADDY_HOSTNAME`, `CADDY_VERIFY_HOST`
+   and `CADDY_ACME_EMAIL` to Caddy, so a `CADDY_SEAL_HOST` in gami-app's `.env` never reaches it and
+   the block would serve `seal.localhost`. The copy is untracked in gami-app's checkout, so its
+   `git reset --hard` deploys keep it. The block has no access log, like the verifier's.
 
 ## Deploy
 
+The checkout lives in `/opt/gami-seal` on the production server (`gami-prod`), next to gami-app's
+`/opt/gami`, cloned with a read-only deploy key of this repository.
+
+Normal path: GitHub Actions → **Deploy to production** → Run workflow (`ref`, default `main`).
+`.github/workflows/deploy-production.yml` runs the tests on that ref, then SSHes in with the same
+`DEPLOY_SSH_KEY` / `DEPLOY_HOST` / `DEPLOY_USER` secrets as gami-app's deploy, resets the checkout to
+`origin/<ref>`, rebuilds the container and waits for it to report healthy. Pushing never deploys.
+
+By hand (fallback), on the server:
+
 ```bash
-git pull
+cd /opt/gami-seal
+git fetch --prune origin && git reset --hard origin/main
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -113,7 +128,8 @@ curl -i -H "Origin: https://memorial-archives.international" \
 
 ## Roll back
 
-The service is stateless. Check out the previous commit and run the deploy command again.
+The service is stateless. Run **Deploy to production** with the previous branch, or on the server
+`git reset --hard <previous commit>` in `/opt/gami-seal` and run the `up -d --build` again.
 
 To take the seal off every site at once, stop the container:
 

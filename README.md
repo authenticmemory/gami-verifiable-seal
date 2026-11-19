@@ -8,7 +8,7 @@ Start with [`specs/README.md`](specs/README.md): the mission, the stack, the roa
 phase (`plan.md`, `requirements.md`, `validation.md`).
 
 **Status:** phase 03 (badge & delivery) — `/healthz`, `GET /api/public/badge` and `GET /badge.js`
-work locally; production deployment is described in [`DEPLOY.md`](DEPLOY.md) and not yet done.
+work locally; production deployment is described in [`DEPLOY.md`](DEPLOY.md).
 
 ## The embed tag
 

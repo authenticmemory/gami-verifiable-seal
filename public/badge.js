@@ -14,6 +14,11 @@
  *
  * Served by gami-verifiable-seal. The verifier link's base is filled in by the server at startup
  * (VERIFIER_BASE_URL); everything else is this file as written.
+ *
+ * Copyright 2026 Authentic Memory gemeinnützige UG
+ * SPDX-License-Identifier: Apache-2.0 AND OFL-1.1
+ * The embedded font is a subset of Inter, Copyright (c) 2016 The Inter Project Authors
+ * (https://github.com/rsms/inter), under the SIL Open Font License 1.1 (https://openfontlicense.org).
  */
 (function () {
   "use strict";

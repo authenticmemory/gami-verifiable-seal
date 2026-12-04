@@ -23,11 +23,16 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Read by container registries (GHCR). public/badge.js embeds an Inter font subset under OFL-1.1.
+LABEL org.opencontainers.image.licenses="Apache-2.0 AND OFL-1.1"
+
 COPY --from=builder --chown=node:node /src/package.json ./package.json
 COPY --from=deps --chown=node:node /src/node_modules ./node_modules
 COPY --from=builder --chown=node:node /src/dist ./dist
 # The embeddable script, served as written apart from the verifier base filled in at startup.
 COPY --chown=node:node public ./public
+# Apache-2.0 asks that the licence and the NOTICE travel with every copy, the image included.
+COPY --chown=node:node LICENSE NOTICE ./
 
 # The official image's unprivileged user.
 USER node

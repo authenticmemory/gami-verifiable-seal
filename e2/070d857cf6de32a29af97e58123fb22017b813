@@ -1,0 +1,26 @@
+README.md
+  h_10c93bba641ef0 1,3,5-9,11-12,14,16-40,44,50-96,134,136
+  s_b721a03c9b9956::t_3da0900fab683f 203-205,207-209
+  s_b721a03c9b9956::t_e7c92b699d7254 206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2070d857cf6de32a29af97e58123fb22017b813",
+  "prompts": {},
+  "humans": {
+    "h_10c93bba641ef0": {
+      "author": "Peter Van Garderen <vangarderen.peter@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b721a03c9b9956": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c88a494-6d1e-431d-93a2-1905af5a960e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Peter Van Garderen <vangarderen.peter@gmail.com>"
+    }
+  }
+}

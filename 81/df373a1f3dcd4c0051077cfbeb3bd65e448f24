@@ -1,0 +1,14 @@
+LICENSE
+  h_10c93bba641ef0 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81df373a1f3dcd4c0051077cfbeb3bd65e448f24",
+  "prompts": {},
+  "humans": {
+    "h_10c93bba641ef0": {
+      "author": "Peter Van Garderen <vangarderen.peter@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+CONTRIBUTING.md
+  s_b721a03c9b9956::t_71730692e2426a 1-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dad7d33e58c77bf0c339f2bb1a746e4f4317b726",
+  "prompts": {},
+  "sessions": {
+    "s_b721a03c9b9956": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c88a494-6d1e-431d-93a2-1905af5a960e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Peter Van Garderen <vangarderen.peter@gmail.com>"
+    }
+  }
+}

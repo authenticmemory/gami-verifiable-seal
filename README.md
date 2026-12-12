@@ -28,6 +28,48 @@ the record in the visitor's browser; it is never sent to the lookup API. `data-l
 `data-theme="dark"` suits dark pages. Locally the `src` is
 `http://localhost:3100/badge.js`.
 
+## Privacy notice for the institution's website
+
+The seal loads from our servers in the visitor's browser, so the institution's privacy policy should
+mention it. The German text below was prepared with legal advice; an institution adds to it only if it
+processes data of its own through the seal. In our assessment no agreement under Art. 26 GDPR is
+needed, because we and the institution do not decide jointly on the means and purposes. What happens
+after a click on the seal, on verify.authenticmemory.org, is covered by our own privacy policy
+(sections 1.8 and 1.9).
+
+**Einbindung eines digitalen Siegels**
+
+Auf unserer Webseite verwenden wir ein digitales Siegel der Authentic Memory gemeinnützige UG
+(haftungsbeschränkt) unter einigen Bildern oder Videos. Das Siegel zeigt an, dass wir für diese Bilder
+oder Videos einen prüfbaren Nachweis bei Authentic Memory hinterlegt haben.
+
+Beim Besuch unserer Webseite lädt Ihr Browser ein Script von den Servern von Authentic Memory, um das
+Vorliegen einer Verifizierung zu bestätigen. Authentic Memory erhält hierbei Ihre IP-Adresse, die nur
+für Zwecke der Begrenzung der Anfragen temporär verarbeitet wird, und die Domain unserer Webseite, um
+bestätigen zu können, dass diese von uns bei Authentic Memory hinterlegt wurde. Eine dauerhafte
+Speicherung der IP-Adresse oder eine Erstellung von Nutzungsprofilen findet durch Authentic Memory nicht
+statt. Auch werden im Zusammenhang mit dem Siegel keine Cookies von Authentic Memory gesetzt.
+
+Rechtsgrundlage für diese Verarbeitung ist unser berechtigtes Interesse (Art. 6 Abs. 1 S. 1 lit. f
+DSGVO) daran, die Verifizierung der von uns dargestellten Inhalte sichtbar und überprüfbar zu machen.
+
+English translation, for information:
+
+**Embedding of a digital seal**
+
+On our website, we use a digital seal of Authentic Memory gemeinnützige UG (haftungsbeschränkt) beneath
+some images or videos. The seal shows that we have deposited a verifiable proof for these images or
+videos with Authentic Memory.
+
+When you visit our website, your browser loads a script from Authentic Memory's servers to confirm that
+a verification exists. Authentic Memory receives your IP address, which is processed only temporarily
+and only to limit requests, and the domain of our website, to confirm that we have registered it with
+Authentic Memory. Authentic Memory does not store the IP address permanently or create usage profiles,
+and sets no cookies in connection with the seal.
+
+The legal basis for this processing is our legitimate interest (Art. 6(1)(f) GDPR) in making the
+verification of the content we display visible and verifiable.
+
 ## Run it with Docker
 
 ```bash
